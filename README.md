@@ -28,6 +28,13 @@ Run all dependency operations from the repository root. `pnpm-workspace.yaml` in
 
 Node 24 satisfies the published requirements for [Next.js](https://nextjs.org/docs/app/getting-started/installation), [NestJS](https://docs.nestjs.com/faq/versions) and [pnpm 10](https://pnpm.io/installation/).
 
+## Continuous integration
+
+GitHub Actions runs a clean workspace install, lint, typecheck, NestJS API
+build and Next.js production build for every push and pull request. The job
+uses the Node and pnpm versions pinned by this repository and does not require
+local infrastructure or real secrets.
+
 ## Local dependencies
 
 With Docker running, start PostgreSQL **18.7**, Redis **8.10.3** and Mailpit **1.34.0**:
