@@ -5,9 +5,13 @@
   background: #f5f8f7;
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
-body { margin: 0; }
+body {
+  margin: 0;
+}
 
 main {
   max-width: 52rem;
@@ -28,9 +32,13 @@ h1 {
   letter-spacing: -0.04em;
 }
 
-.intro { font-size: 1.25rem; }
+.intro {
+  font-size: 1.25rem;
+}
 
-p { line-height: 1.65; }
+p {
+  line-height: 1.65;
+}
 
 section {
   margin-top: 3rem;
@@ -40,6 +48,11 @@ section {
   background: #fff;
 }
 
-h2 { margin-top: 0; font-size: 1.125rem; }
+h2 {
+  margin-top: 0;
+  font-size: 1.125rem;
+}
 
-section p { margin-bottom: 0; }
+section p {
+  margin-bottom: 0;
+}
