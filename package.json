@@ -23,6 +23,7 @@
     "start:web": "pnpm --filter @pulsewatch/web start",
     "dev:api": "pnpm --filter @pulsewatch/api dev",
     "build:api": "pnpm --filter @pulsewatch/api build",
+    "benchmark:password": "pnpm --filter @pulsewatch/api benchmark:password",
     "start:api": "pnpm --filter @pulsewatch/api start"
   },
   "devDependencies": {
