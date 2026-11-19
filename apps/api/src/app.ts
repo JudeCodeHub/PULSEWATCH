@@ -6,10 +6,18 @@ import { ApiExceptionFilter } from "./common/api-exception.filter.js";
 import { requestIdMiddleware } from "./common/request-id.js";
 import { createApiValidationPipe } from "./common/validation.js";
 import { configureOpenApi } from "./common/openapi.js";
+import { createRequestLoggingMiddleware } from "./common/request-logging.js";
+import { StructuredLogger } from "./common/structured-logger.js";
 
-export async function createApp() {
-  const app = await NestFactory.create(AppModule);
+export interface CreateAppOptions {
+  logger?: StructuredLogger;
+}
+
+export async function createApp(options: CreateAppOptions = {}) {
+  const logger = options.logger ?? new StructuredLogger();
+  const app = await NestFactory.create(AppModule, { logger });
   app.use(requestIdMiddleware);
+  app.use(createRequestLoggingMiddleware(logger));
   app.useGlobalPipes(createApiValidationPipe());
   app.useGlobalFilters(new ApiExceptionFilter());
   app.setGlobalPrefix(API_PREFIX);
