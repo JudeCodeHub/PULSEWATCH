@@ -7,6 +7,17 @@ enum AccountTokenPurpose {
   RESET_PASSWORD
 }
 
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum InvitationRole {
+  ADMIN
+  MEMBER
+}
+
 model User {
   id              String         @id @default(uuid()) @db.Uuid
   normalizedEmail String         @unique(map: "users_normalized_email_key") @map("normalized_email")
@@ -15,6 +26,7 @@ model User {
   createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   sessions        Session[]
   accountTokens   AccountToken[]
+  memberships     Membership[]
 
   @@map("users")
 }
@@ -44,4 +56,44 @@ model AccountToken {
 
   @@index([userId], map: "account_tokens_user_id_idx")
   @@map("account_tokens")
+}
+
+model Workspace {
+  id          String       @id @default(uuid()) @db.Uuid
+  name        String
+  timezone    String       @default("UTC")
+  deletingAt  DateTime?    @map("deleting_at") @db.Timestamptz(6)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  memberships Membership[]
+  invitations Invitation[]
+
+  @@map("workspaces")
+}
+
+model Membership {
+  workspaceId String        @map("workspace_id") @db.Uuid
+  userId      String        @map("user_id") @db.Uuid
+  role        WorkspaceRole
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([workspaceId, userId], map: "memberships_pkey")
+  @@index([userId], map: "memberships_user_id_idx")
+  @@map("memberships")
+}
+
+model Invitation {
+  id          String         @id @default(uuid()) @db.Uuid
+  workspaceId String         @map("workspace_id") @db.Uuid
+  email       String
+  role        InvitationRole
+  tokenHash   String         @unique(map: "invitations_token_hash_key") @map("token_hash")
+  expiresAt   DateTime       @map("expires_at") @db.Timestamptz(6)
+  acceptedAt  DateTime?      @map("accepted_at") @db.Timestamptz(6)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, email], map: "invitations_workspace_id_email_key")
+  @@map("invitations")
 }
