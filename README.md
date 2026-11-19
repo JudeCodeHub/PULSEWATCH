@@ -1,6 +1,6 @@
 # PulseWatch
 
-API monitoring and incident management using Next.js, NestJS, PostgreSQL and Redis/BullMQ. Pre-release: the initial Next.js frontend runs; backend, monitoring and infrastructure are not implemented yet.
+API monitoring and incident management using Next.js, NestJS, PostgreSQL and Redis/BullMQ. Pre-release: the initial Next.js frontend and NestJS API run; accounts, monitoring and infrastructure are not implemented yet.
 
 ## Workspace setup
 
@@ -17,7 +17,7 @@ Corepack reads the exact pnpm version from `package.json` and may download it on
 
 Run all dependency operations from the repository root. `pnpm-workspace.yaml` includes future `apps/*` and `packages/*` projects and shares one root `pnpm-lock.yaml`. Use `pnpm --filter <package-name> add <dependency>` for an application/package, or `pnpm add -Dw <dependency>` for root development tooling. Commit lockfile changes with dependency changes; do not create npm/yarn lockfiles or run independent installs inside workspace packages.
 
-Node 24 satisfies the published requirements for [Next.js](https://nextjs.org/docs/app/getting-started/installation), [NestJS](https://docs.nestjs.com/faq/versions) and [pnpm 10](https://pnpm.io/installation/). NestJS will be pinned during backend scaffolding.
+Node 24 satisfies the published requirements for [Next.js](https://nextjs.org/docs/app/getting-started/installation), [NestJS](https://docs.nestjs.com/faq/versions) and [pnpm 10](https://pnpm.io/installation/).
 
 ## Frontend
 
@@ -36,6 +36,27 @@ corepack pnpm start:web
 ```
 
 Stop servers with Ctrl+C. The page uses system fonts and local CSS, so building requires no external font service or backend credentials. Tailwind, shared UI primitives, root TypeScript checks and lint/format tooling remain for later implementation steps; there is no lint/test command yet. `next build` includes TypeScript validation. Next.js regenerates the ignored `next-env.d.ts` file when it starts or builds.
+
+## API
+
+`apps/api` uses NestJS **12.5.1** (common/core/platform-express), Nest CLI **12.0.13**, TypeScript **6.0.3**, `@types/node` **24.19.2**, `reflect-metadata` **0.2.2** and RxJS **7.8.2**. It uses native ESM with NodeNext resolution and decorator metadata, following the [NestJS 12 migration guidance](https://docs.nestjs.com/migration-guide). The frontend retains its own TypeScript version.
+
+```sh
+corepack pnpm dev:api
+# Watch mode; defaults to http://127.0.0.1:3001/api/v1
+```
+
+For a compiled production process and the HTTP smoke test:
+
+```sh
+corepack pnpm build:api
+corepack pnpm --filter @pulsewatch/api test:smoke
+corepack pnpm start:api
+```
+
+`GET /api/v1` returns `{"name":"PulseWatch API","version":"v1"}`. This is API identity metadata; it does not report dependency readiness or monitoring health. Unsupported and unimplemented routes return 404. `PORT` defaults to `3001` and must be an integer from 1 through 65535; `HOST` defaults to `127.0.0.1`. For example, `PORT=3002 corepack pnpm dev:api` changes the port. Stop processes with Ctrl+C. The smoke test binds an ephemeral loopback port and closes it afterward.
+
+Database/Redis connections, authentication, standardized error envelopes, frontend API integration and operational health probes remain later checklist work. This scaffold requires no credentials and enables no cross-origin access.
 
 ## Implementation references
 

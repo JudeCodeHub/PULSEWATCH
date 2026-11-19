@@ -6,7 +6,10 @@
   "scripts": {
     "dev:web": "pnpm --filter @pulsewatch/web dev",
     "build:web": "pnpm --filter @pulsewatch/web build",
-    "start:web": "pnpm --filter @pulsewatch/web start"
+    "start:web": "pnpm --filter @pulsewatch/web start",
+    "dev:api": "pnpm --filter @pulsewatch/api dev",
+    "build:api": "pnpm --filter @pulsewatch/api build",
+    "start:api": "pnpm --filter @pulsewatch/api start"
   },
   "packageManager": "pnpm@10.34.9",
   "engines": {
