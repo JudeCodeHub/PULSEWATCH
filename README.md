@@ -1,6 +1,6 @@
 # PulseWatch
 
-API monitoring and incident management using Next.js, NestJS, PostgreSQL and Redis/BullMQ. Pre-release: workspace tooling only; applications and infrastructure are not implemented yet.
+API monitoring and incident management using Next.js, NestJS, PostgreSQL and Redis/BullMQ. Pre-release: the initial Next.js frontend runs; backend, monitoring and infrastructure are not implemented yet.
 
 ## Workspace setup
 
@@ -17,7 +17,25 @@ Corepack reads the exact pnpm version from `package.json` and may download it on
 
 Run all dependency operations from the repository root. `pnpm-workspace.yaml` includes future `apps/*` and `packages/*` projects and shares one root `pnpm-lock.yaml`. Use `pnpm --filter <package-name> add <dependency>` for an application/package, or `pnpm add -Dw <dependency>` for root development tooling. Commit lockfile changes with dependency changes; do not create npm/yarn lockfiles or run independent installs inside workspace packages.
 
-Node 24 satisfies the published requirements for [Next.js](https://nextjs.org/docs/app/getting-started/installation), [NestJS](https://docs.nestjs.com/faq/versions) and [pnpm 10](https://pnpm.io/installation/). Framework versions will be pinned during their scaffolding steps, then verified against this runtime. No build, development or test scripts exist until those capabilities are implemented.
+Node 24 satisfies the published requirements for [Next.js](https://nextjs.org/docs/app/getting-started/installation), [NestJS](https://docs.nestjs.com/faq/versions) and [pnpm 10](https://pnpm.io/installation/). NestJS will be pinned during backend scaffolding.
+
+## Frontend
+
+`apps/web` uses the App Router with Next.js **16.4.6**, React/React DOM **19.3.1** and TypeScript **5.9.3**. Development types are pinned to `@types/node` **24.19.2**, `@types/react` **19.3.0** and `@types/react-dom` **19.2.3**. The initial page clearly identifies the product as in development; it does not simulate monitoring results or provide unfinished account actions.
+
+```sh
+corepack pnpm dev:web
+# Open http://localhost:3000
+```
+
+For a local production build and server:
+
+```sh
+corepack pnpm build:web
+corepack pnpm start:web
+```
+
+Stop servers with Ctrl+C. The page uses system fonts and local CSS, so building requires no external font service or backend credentials. Tailwind, shared UI primitives, root TypeScript checks and lint/format tooling remain for later implementation steps; there is no lint/test command yet. `next build` includes TypeScript validation. Next.js regenerates the ignored `next-env.d.ts` file when it starts or builds.
 
 ## Implementation references
 
