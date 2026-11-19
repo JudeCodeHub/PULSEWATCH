@@ -1,0 +1,99 @@
+# Dependencies
+node_modules/
+.pnp.*
+.yarn/*
+!.yarn/patches/
+!.yarn/plugins/
+!.yarn/releases/
+!.yarn/sdks/
+!.yarn/versions/
+.pnpm-store/
+
+# Next.js
+.next/
+out/
+next-env.d.ts
+.vercel/
+
+# NestJS / TypeScript / monorepo build output
+dist/
+build/
+*.tsbuildinfo
+.turbo/
+.nx/
+.cache/
+.eslintcache
+.npm/
+
+# Environment variables and local secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.template
+!.env.*.template
+.npmrc.local
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Tests and coverage
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+blob-report/
+playwright/.auth/
+
+# Logs and runtime artifacts
+logs/
+*.log
+*.pid
+*.pid.lock
+*.seed
+*.stackdump
+report.*.json
+
+# Local database / Redis state and backups
+.docker-data/
+.local-data/
+postgres-data/
+redis-data/
+dump.rdb
+appendonly.aof
+appendonlydir/
+backups/
+*.dump
+*.backup
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+
+# Editor-local settings
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.example.json
+*.code-workspace
+.history/
+
+# Operating system artifacts
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Project documentation (requested)
+/docs/
+
+# Keep package-manager lockfiles, Prisma schema/migrations,
+# Dockerfiles, Compose files, CI workflows, and AGENTS.md tracked.
