@@ -1,4 +1,5 @@
 {
+  "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "target": "ES2023",
     "module": "NodeNext",
@@ -6,8 +7,6 @@
     "rootDir": "src",
     "outDir": "dist",
     "declaration": true,
-    "strict": true,
-    "noEmitOnError": true,
     "types": []
   },
   "include": ["src/**/*.ts"]

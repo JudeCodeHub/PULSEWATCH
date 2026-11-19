@@ -35,7 +35,7 @@ corepack pnpm build:web
 corepack pnpm start:web
 ```
 
-Stop servers with Ctrl+C. The page uses system fonts and local CSS, so building requires no external font service or backend credentials. Tailwind, shared UI primitives, root TypeScript checks and lint/format tooling remain for later implementation steps; there is no lint/test command yet. `next build` includes TypeScript validation. Next.js regenerates the ignored `next-env.d.ts` file when it starts or builds.
+Stop servers with Ctrl+C. The page uses system fonts and local CSS, so building requires no external font service or backend credentials. Tailwind, shared UI primitives and lint/format tooling remain for later implementation steps; there is no frontend lint/test command yet. `next build` includes TypeScript validation. Next.js regenerates the ignored `next-env.d.ts` file when it starts or builds.
 
 ## API
 
@@ -72,6 +72,20 @@ corepack pnpm build:shared
 ```
 
 App build and development commands automatically build shared packages first, including when invoked through `pnpm --filter`. Production start commands expect a completed build. After editing shared sources during development, rerun `build:shared` and restart the affected app; continuous shared-package watching is not configured. No raw TypeScript runtime loader or extra Next.js transpilation configuration is required.
+
+## TypeScript checks
+
+From the repository root:
+
+```sh
+corepack pnpm typecheck
+```
+
+This builds shared packages so their declaration exports are available, then runs `typecheck` in both applications and both shared packages. The web check runs `next typegen` before `tsc --noEmit`, generating route declarations and `next-env.d.ts` without requiring a prior Next.js build. The API and shared-package checks use `tsc --noEmit`. Any failed compilation/check fails the root command. Shared outputs and Next.js generated types/build metadata remain ignored.
+
+All four projects extend `tsconfig.base.json`: strict mode (including null and implicit-any checks), checked indexed access, exact optional properties, explicit override checks, switch fallthrough checks, consistent filename casing and no emit on errors. Framework-specific module resolution and decorator options remain local; the existing TypeScript versions are unchanged.
+
+To check one package after building shared declarations, run `corepack pnpm --filter @pulsewatch/api typecheck`, replacing the package name as needed. The scope is TypeScript application/package source and generated Next.js route types; JavaScript smoke tests are executed separately. Type checks do not validate runtime inputs, dependency availability or product behavior.
 
 ## Implementation references
 

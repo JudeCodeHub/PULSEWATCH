@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
+    "typecheck": "next typegen && tsc -p tsconfig.json --noEmit",
     "dev": "pnpm --workspace-root build:shared && next dev",
     "build": "pnpm --workspace-root build:shared && next build",
     "start": "next start"
