@@ -4,6 +4,7 @@
   "private": true,
   "description": "API monitoring and incident management platform",
   "scripts": {
+    "typecheck": "pnpm build:shared && pnpm --recursive typecheck",
     "build:shared": "pnpm --filter @pulsewatch/config --filter @pulsewatch/contracts --recursive build",
     "dev:web": "pnpm --filter @pulsewatch/web dev",
     "build:web": "pnpm --filter @pulsewatch/web build",
