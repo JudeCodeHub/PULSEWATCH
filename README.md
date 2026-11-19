@@ -44,7 +44,22 @@ corepack pnpm infra:up
 corepack pnpm infra:status
 ```
 
-All services must become healthy. Host ports are loopback-only: PostgreSQL `5432`, Redis `6379`, SMTP `1025`, Mailpit UI [http://127.0.0.1:8025](http://127.0.0.1:8025). The API template matches default database/queue settings. `infra:down` stops the services while retaining their data volumes. See [local infrastructure setup](infra/README.md) for credentials, overrides, health checks and troubleshooting. Application clients, schema migrations and email delivery are subsequent work.
+All services must become healthy. Host ports are loopback-only: PostgreSQL `5432`, Redis `6379`, SMTP `1025`, Mailpit UI [http://127.0.0.1:8025](http://127.0.0.1:8025). The API template matches default database/queue settings. `infra:down` stops the services while retaining their data volumes. See [local infrastructure setup](infra/README.md) for credentials, overrides, health checks and troubleshooting. Application database clients and email delivery are subsequent work.
+
+## Database migrations
+
+Prisma **7.10.1** owns the PostgreSQL schema and migrations in
+`packages/database`. Start PostgreSQL, then apply every committed migration:
+
+```sh
+corepack pnpm infra:up
+DATABASE_URL=postgresql://pulsewatch:replace-with-local-password@127.0.0.1:5432/pulsewatch corepack pnpm db:migrate
+```
+
+The command is safe to repeat and is also the deployment command. Create and
+review migration SQL during later schema steps; never edit an already-applied
+migration. The initial migration only establishes migration history because
+domain tables begin in PW-012.
 
 ## Frontend
 
