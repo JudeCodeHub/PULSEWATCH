@@ -33,6 +33,23 @@ enum MonitorHealth {
   PAUSED
 }
 
+enum CheckRunState {
+  PLANNED
+  DISPATCHED
+  RUNNING
+  COMPLETED
+  SKIPPED
+  EXPIRED
+}
+
+enum CheckOutcome {
+  SUCCESS
+  FAILURE
+  SKIPPED
+  UNKNOWN
+  SYSTEM_ERROR
+}
+
 model User {
   id              String         @id @default(uuid()) @db.Uuid
   normalizedEmail String         @unique(map: "users_normalized_email_key") @map("normalized_email")
@@ -136,6 +153,7 @@ model Monitor {
   workspace         Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   secret            MonitorSecret?
   state             MonitorState?
+  runs              CheckRun[]
 
   @@unique([workspaceId, id], map: "monitors_workspace_id_id_key")
   @@index([workspaceId, enabled, nextDueAt], map: "monitors_workspace_schedule_idx")
@@ -166,4 +184,62 @@ model MonitorState {
   monitor            Monitor        @relation(fields: [monitorId], references: [id], onDelete: Cascade)
 
   @@map("monitor_state")
+}
+
+model CheckRun {
+  id           String        @id @default(uuid()) @db.Uuid
+  workspaceId  String        @map("workspace_id") @db.Uuid
+  monitorId    String        @map("monitor_id") @db.Uuid
+  generation   Int
+  scheduledAt  DateTime      @map("scheduled_at") @db.Timestamptz(6)
+  state        CheckRunState @default(PLANNED)
+  leaseUntil   DateTime?     @map("lease_until") @db.Timestamptz(6)
+  fencingToken BigInt        @default(0) @map("fencing_token")
+  attemptCount Int           @default(0) @map("attempt_count")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  startedAt    DateTime?     @map("started_at") @db.Timestamptz(6)
+  completedAt  DateTime?     @map("completed_at") @db.Timestamptz(6)
+  monitor      Monitor       @relation(fields: [workspaceId, monitorId], references: [workspaceId, id], onDelete: Cascade)
+  result       CheckResult?
+
+  @@unique([monitorId, generation, scheduledAt], map: "check_runs_monitor_generation_scheduled_key")
+  @@unique([id, workspaceId, monitorId, scheduledAt], map: "check_runs_result_identity_key")
+  @@index([state, leaseUntil], map: "check_runs_state_lease_idx")
+  @@map("check_runs")
+}
+
+model CheckResult {
+  id            String       @id @default(uuid()) @db.Uuid
+  runId         String       @unique(map: "check_results_run_id_key") @map("run_id") @db.Uuid
+  workspaceId   String       @map("workspace_id") @db.Uuid
+  monitorId     String       @map("monitor_id") @db.Uuid
+  scheduledAt   DateTime     @map("scheduled_at") @db.Timestamptz(6)
+  startedAt     DateTime     @map("started_at") @db.Timestamptz(6)
+  completedAt   DateTime     @map("completed_at") @db.Timestamptz(6)
+  outcome       CheckOutcome
+  statusCode    Int?         @map("status_code")
+  durationMs    Int?         @map("duration_ms")
+  region        String       @db.VarChar(64)
+  safeErrorCode String?      @map("safe_error_code") @db.VarChar(64)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  run           CheckRun     @relation(fields: [runId, workspaceId, monitorId, scheduledAt], references: [id, workspaceId, monitorId, scheduledAt], onDelete: Cascade)
+
+  @@unique([runId, workspaceId, monitorId, scheduledAt], map: "check_results_run_identity_key")
+  @@index([monitorId, scheduledAt(sort: Desc)], map: "check_results_monitor_scheduled_idx")
+  @@map("check_results")
+}
+
+model OutboxEvent {
+  id            String    @id @default(uuid()) @db.Uuid
+  kind          String    @db.VarChar(64)
+  aggregateId   String    @map("aggregate_id") @db.Uuid
+  payload       Json      @db.JsonB
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  dispatchedAt  DateTime? @map("dispatched_at") @db.Timestamptz(6)
+  retryAt       DateTime  @default(now()) @map("retry_at") @db.Timestamptz(6)
+  attemptCount  Int       @default(0) @map("attempt_count")
+  lastErrorCode String?   @map("last_error_code") @db.VarChar(64)
+
+  @@unique([kind, aggregateId], map: "outbox_events_kind_aggregate_key")
+  @@map("outbox_events")
 }
