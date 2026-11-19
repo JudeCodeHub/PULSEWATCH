@@ -8,7 +8,7 @@
     "dev": "pnpm --workspace-root build:shared && nest start --watch",
     "build": "pnpm --workspace-root build:shared && nest build",
     "start": "node dist/main.js",
-    "test:smoke": "node --test test/smoke.test.mjs"
+    "test:smoke": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@pulsewatch/config": "workspace:*",

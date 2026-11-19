@@ -4,6 +4,7 @@
   "private": true,
   "description": "API monitoring and incident management platform",
   "scripts": {
+    "test:config": "pnpm build:shared && pnpm --filter @pulsewatch/config test",
     "lint": "eslint . --max-warnings=0",
     "lint:fix": "eslint . --fix --max-warnings=0",
     "format": "prettier . --write",
