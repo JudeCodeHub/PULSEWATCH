@@ -1,0 +1,1 @@
+-- Establish the Prisma migration baseline. Domain tables are added by later steps.

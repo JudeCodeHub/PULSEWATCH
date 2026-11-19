@@ -1,0 +1,14 @@
+{
+  "name": "@pulsewatch/database",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "db:migrate": "prisma migrate deploy",
+    "db:validate": "prisma validate",
+    "typecheck": "prisma validate"
+  },
+  "devDependencies": {
+    "prisma": "7.10.1"
+  }
+}
