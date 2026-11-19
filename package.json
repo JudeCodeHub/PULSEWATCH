@@ -4,6 +4,10 @@
   "private": true,
   "description": "API monitoring and incident management platform",
   "scripts": {
+    "infra:up": "docker compose up --detach --wait --wait-timeout 120",
+    "infra:down": "docker compose down",
+    "infra:status": "docker compose ps",
+    "infra:logs": "docker compose logs --tail=100",
     "test:config": "pnpm build:shared && pnpm --filter @pulsewatch/config test",
     "lint": "eslint . --max-warnings=0",
     "lint:fix": "eslint . --fix --max-warnings=0",

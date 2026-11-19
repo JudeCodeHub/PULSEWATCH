@@ -1,6 +1,6 @@
 # PulseWatch
 
-API monitoring and incident management using Next.js, NestJS, PostgreSQL and Redis/BullMQ. Pre-release: the initial Next.js frontend and NestJS API run; accounts, monitoring and infrastructure are not implemented yet.
+API monitoring and incident management using Next.js, NestJS, PostgreSQL and Redis/BullMQ. Pre-release: the initial frontend/API and local PostgreSQL, Redis and email sink run; accounts and monitoring are not implemented yet.
 
 ## Workspace setup
 
@@ -20,13 +20,24 @@ cp -n apps/api/.env.example apps/api/.env
 cp -n apps/web/.env.example apps/web/.env.local
 ```
 
-Review the examples before use. They contain placeholder local connection settings; PostgreSQL/Redis services and clients are introduced in later steps. Do not commit real environment files.
+Review the examples before use. They contain placeholder local connection settings matching the Compose defaults; application database/queue clients are introduced in later steps. Do not commit real environment files.
 
 Corepack reads the exact pnpm version from `package.json` and may download it on first use. If Corepack is unavailable, install Corepack or exactly pnpm 10.34.9 using your Node tooling. `pnpm install --frozen-lockfile` is equivalent when the pnpm command is available. Engine validation requires the pinned Node and pnpm versions.
 
 Run all dependency operations from the repository root. `pnpm-workspace.yaml` includes future `apps/*` and `packages/*` projects and shares one root `pnpm-lock.yaml`. Use `pnpm --filter <package-name> add <dependency>` for an application/package, or `pnpm add -Dw <dependency>` for root development tooling. Commit lockfile changes with dependency changes; do not create npm/yarn lockfiles or run independent installs inside workspace packages.
 
 Node 24 satisfies the published requirements for [Next.js](https://nextjs.org/docs/app/getting-started/installation), [NestJS](https://docs.nestjs.com/faq/versions) and [pnpm 10](https://pnpm.io/installation/).
+
+## Local dependencies
+
+With Docker running, start PostgreSQL **18.7**, Redis **8.10.3** and Mailpit **1.34.0**:
+
+```sh
+corepack pnpm infra:up
+corepack pnpm infra:status
+```
+
+All services must become healthy. Host ports are loopback-only: PostgreSQL `5432`, Redis `6379`, SMTP `1025`, Mailpit UI [http://127.0.0.1:8025](http://127.0.0.1:8025). The API template matches default database/queue settings. `infra:down` stops the services while retaining their data volumes. See [local infrastructure setup](infra/README.md) for credentials, overrides, health checks and troubleshooting. Application clients, schema migrations and email delivery are subsequent work.
 
 ## Frontend
 
