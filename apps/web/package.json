@@ -3,11 +3,13 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "pnpm --workspace-root build:shared && next dev",
+    "build": "pnpm --workspace-root build:shared && next build",
     "start": "next start"
   },
   "dependencies": {
+    "@pulsewatch/config": "workspace:*",
+    "@pulsewatch/contracts": "workspace:*",
     "next": "16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1"

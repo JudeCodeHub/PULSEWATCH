@@ -19,6 +19,12 @@ importers:
       '@nestjs/platform-express':
         specifier: 12.5.1
         version: 12.5.1(@nestjs/common@12.5.1(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.5.1)(rxjs@7.8.2)
+      '@pulsewatch/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@pulsewatch/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       reflect-metadata:
         specifier: 0.2.2
         version: 0.2.2
@@ -38,6 +44,12 @@ importers:
 
   apps/web:
     dependencies:
+      '@pulsewatch/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@pulsewatch/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       next:
         specifier: 16.4.6
         version: 16.4.6(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -57,6 +69,18 @@ importers:
       '@types/react-dom':
         specifier: 19.2.3
         version: 19.2.3(@types/react@19.3.0)
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
+  packages/config:
+    devDependencies:
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
+  packages/contracts:
+    devDependencies:
       typescript:
         specifier: 5.9.3
         version: 5.9.3

@@ -58,6 +58,21 @@ corepack pnpm start:api
 
 Database/Redis connections, authentication, standardized error envelopes, frontend API integration and operational health probes remain later checklist work. This scaffold requires no credentials and enables no cross-origin access.
 
+## Shared packages
+
+Both applications depend on `@pulsewatch/config` and `@pulsewatch/contracts` through `workspace:*` links:
+
+- `packages/config` exports browser-safe `PRODUCT_NAME`, `API_VERSION` and `API_PREFIX` constants. It must not export credentials, read server environment variables or import application/framework modules.
+- `packages/contracts` exports `ProductIdentity` and `ApiInformation` types for the existing product/API metadata. Consumers use `import type`; these definitions introduce no runtime validation or business rules. Future API client generation remains later work.
+
+Both packages are private ESM packages, built with TypeScript **5.9.3**, with compiled JavaScript and declaration exports in ignored `dist/` directories. Neither has runtime dependencies. The dependency direction is applications → shared packages; shared packages must not import applications.
+
+```sh
+corepack pnpm build:shared
+```
+
+App build and development commands automatically build shared packages first, including when invoked through `pnpm --filter`. Production start commands expect a completed build. After editing shared sources during development, rerun `build:shared` and restart the affected app; continuous shared-package watching is not configured. No raw TypeScript runtime loader or extra Next.js transpilation configuration is required.
+
 ## Implementation references
 
 - [Product requirements](docs/PulseWatch-PRD.md)
