@@ -50,6 +50,19 @@ enum CheckOutcome {
   SYSTEM_ERROR
 }
 
+enum IncidentEventType {
+  OPENED
+  ACKNOWLEDGED
+  UPDATE
+  RECOVERY_STARTED
+  RESOLVED
+}
+
+enum IncidentVisibility {
+  PRIVATE
+  PUBLIC
+}
+
 model User {
   id              String         @id @default(uuid()) @db.Uuid
   normalizedEmail String         @unique(map: "users_normalized_email_key") @map("normalized_email")
@@ -59,6 +72,9 @@ model User {
   sessions        Session[]
   accountTokens   AccountToken[]
   memberships     Membership[]
+  acknowledgedIncidents Incident[]      @relation("IncidentAcknowledgedBy")
+  incidentEvents        IncidentEvent[]
+  auditLogs             AuditLog[]
 
   @@map("users")
 }
@@ -99,6 +115,7 @@ model Workspace {
   memberships Membership[]
   invitations Invitation[]
   monitors    Monitor[]
+  auditLogs   AuditLog[]
 
   @@map("workspaces")
 }
@@ -154,6 +171,7 @@ model Monitor {
   secret            MonitorSecret?
   state             MonitorState?
   runs              CheckRun[]
+  incidents         Incident[]
 
   @@unique([workspaceId, id], map: "monitors_workspace_id_id_key")
   @@index([workspaceId, enabled, nextDueAt], map: "monitors_workspace_schedule_idx")
@@ -242,4 +260,60 @@ model OutboxEvent {
 
   @@unique([kind, aggregateId], map: "outbox_events_kind_aggregate_key")
   @@map("outbox_events")
+}
+
+model Incident {
+  id                String          @id @default(uuid()) @db.Uuid
+  workspaceId       String          @map("workspace_id") @db.Uuid
+  monitorId         String          @map("monitor_id") @db.Uuid
+  observedStartAt   DateTime        @map("observed_start_at") @db.Timestamptz(6)
+  detectedAt        DateTime        @map("detected_at") @db.Timestamptz(6)
+  acknowledgedAt    DateTime?       @map("acknowledged_at") @db.Timestamptz(6)
+  acknowledgedById  String?         @map("acknowledged_by_id") @db.Uuid
+  recoveryStartedAt DateTime?       @map("recovery_started_at") @db.Timestamptz(6)
+  resolvedAt        DateTime?       @map("resolved_at") @db.Timestamptz(6)
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  monitor           Monitor         @relation(fields: [workspaceId, monitorId], references: [workspaceId, id], onDelete: Restrict)
+  acknowledgedBy    User?           @relation("IncidentAcknowledgedBy", fields: [acknowledgedById], references: [id], onDelete: SetNull)
+  events            IncidentEvent[]
+
+  @@unique([monitorId, id], map: "incidents_monitor_id_id_key")
+  @@index([workspaceId, detectedAt(sort: Desc)], map: "incidents_workspace_detected_idx")
+  @@map("incidents")
+}
+
+model IncidentEvent {
+  id         String             @id @default(uuid()) @db.Uuid
+  incidentId String             @map("incident_id") @db.Uuid
+  type       IncidentEventType
+  actorId    String?            @map("actor_id") @db.Uuid
+  visibility IncidentVisibility @default(PRIVATE)
+  text       String?            @db.VarChar(2000)
+  sequence   Int
+  createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  incident   Incident           @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  actor      User?              @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@unique([incidentId, sequence], map: "incident_events_incident_sequence_key")
+  @@map("incident_events")
+}
+
+model AuditLog {
+  id            String    @id @default(uuid()) @db.Uuid
+  workspaceId   String    @map("workspace_id") @db.Uuid
+  actorId       String?   @map("actor_id") @db.Uuid
+  action        String    @db.VarChar(100)
+  resourceType  String    @map("resource_type") @db.VarChar(64)
+  resourceId    String    @map("resource_id") @db.Uuid
+  changedFields String[]  @default([]) @map("changed_fields")
+  metadata      Json      @default("{}") @db.JsonB
+  requestId     String    @map("request_id") @db.VarChar(128)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor         User?     @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt(sort: Desc)], map: "audit_logs_workspace_created_idx")
+  @@index([requestId], map: "audit_logs_request_id_idx")
+  @@map("audit_logs")
 }
