@@ -1,0 +1,16 @@
+# Generated artifacts and dependency trees
+**/node_modules/
+**/.next/
+**/dist/
+**/build/
+**/out/
+**/coverage/
+**/next-env.d.ts
+**/*.tsbuildinfo
+pnpm-lock.yaml
+
+# Local tool metadata and documentation excluded by the existing Git policy
+.agents/
+.codex/
+.aws/
+docs/

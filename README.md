@@ -35,7 +35,7 @@ corepack pnpm build:web
 corepack pnpm start:web
 ```
 
-Stop servers with Ctrl+C. The page uses system fonts and local CSS, so building requires no external font service or backend credentials. Tailwind, shared UI primitives and lint/format tooling remain for later implementation steps; there is no frontend lint/test command yet. `next build` includes TypeScript validation. Next.js regenerates the ignored `next-env.d.ts` file when it starts or builds.
+Stop servers with Ctrl+C. The page uses system fonts and local CSS, so building requires no external font service or backend credentials. Tailwind and shared UI primitives remain for later implementation steps; there is no frontend test command yet. `next build` includes TypeScript validation. Next.js regenerates the ignored `next-env.d.ts` file when it starts or builds.
 
 ## API
 
@@ -86,6 +86,28 @@ This builds shared packages so their declaration exports are available, then run
 All four projects extend `tsconfig.base.json`: strict mode (including null and implicit-any checks), checked indexed access, exact optional properties, explicit override checks, switch fallthrough checks, consistent filename casing and no emit on errors. Framework-specific module resolution and decorator options remain local; the existing TypeScript versions are unchanged.
 
 To check one package after building shared declarations, run `corepack pnpm --filter @pulsewatch/api typecheck`, replacing the package name as needed. The scope is TypeScript application/package source and generated Next.js route types; JavaScript smoke tests are executed separately. Type checks do not validate runtime inputs, dependency availability or product behavior.
+
+## Linting and formatting
+
+Run from the repository root:
+
+```sh
+corepack pnpm lint
+corepack pnpm format:check
+```
+
+To apply available lint fixes or format source/configuration files:
+
+```sh
+corepack pnpm lint:fix
+corepack pnpm format
+```
+
+ESLint **10.15.0** uses root `eslint.config.mjs`: JavaScript recommended rules for scripts/tests, TypeScript recommended rules and type-only imports for apps/packages, and Next.js Core Web Vitals/React/accessibility rules scoped to `apps/web`. React version settings come from the web manifest. Both lint commands fail on warnings as well as errors. Type-aware compiler checks remain the separate `typecheck` command.
+
+Pinned lint dependencies are `@eslint/js` **10.0.1**, `eslint-config-next` **16.4.6**, `typescript-eslint` **8.73.0**, `globals` **17.14.0** and root TypeScript **6.0.3**. Application compiler pins remain unchanged. Some transitive Next.js plugins still declare peer ranges ending at ESLint 9; pnpm reports these known upstream range warnings despite the installed Next.js guidance supporting ESLint 10. The configured rules have been exercised with ESLint 10; no peer overrides or lint bypasses are configured.
+
+Prettier **3.10.1** owns formatting via `.prettierrc.json` (two spaces, double quotes, semicolons, trailing commas, 80 columns and LF). It formats supported source, JSON, YAML, CSS and the README. ESLint does not add competing style rules. `.prettierignore`, ESLint global ignores and the existing Git policy exclude generated output/dependencies; generated `pnpm-lock.yaml` and local tool metadata are not reformatted. The existing ignored `docs/` directory is excluded from bulk formatting. A second `format` run should leave file contents unchanged.
 
 ## Implementation references
 

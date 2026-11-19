@@ -9,7 +9,8 @@ export default function HomePage() {
       <p className="eyebrow">API monitoring &amp; incident management</p>
       <h1>{product.name}</h1>
       <p className="intro">
-        Track API availability, understand incidents, and keep your team informed.
+        Track API availability, understand incidents, and keep your team
+        informed.
       </p>
       <section aria-labelledby="development-status">
         <h2 id="development-status">In development</h2>
