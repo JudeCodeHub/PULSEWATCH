@@ -1,16 +1,32 @@
 import { createApp } from "./app.js";
+import { loadEnvFile } from "node:process";
+import {
+  EnvironmentValidationError,
+  readApiEnvironment,
+} from "@pulsewatch/config/server";
 
 async function bootstrap() {
-  const port = Number(process.env.PORT ?? 3001);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error("PORT must be an integer between 1 and 65535.");
+  try {
+    loadEnvFile(new URL("../.env", import.meta.url));
+  } catch (error: unknown) {
+    if (!(
+      error instanceof Error &&
+      "code" in error &&
+      error.code === "ENOENT"
+    )) {
+      throw new Error("Unable to load API environment file.", { cause: error });
+    }
   }
-
+  const config = readApiEnvironment(process.env);
   const app = await createApp();
-  await app.listen(port, process.env.HOST ?? "127.0.0.1");
+  await app.listen(config.port, config.host);
 }
 
 bootstrap().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : "API startup failed.");
+  console.error(
+    error instanceof EnvironmentValidationError
+      ? error.message
+      : "API startup failed. Check service configuration and availability.",
+  );
   process.exitCode = 1;
 });

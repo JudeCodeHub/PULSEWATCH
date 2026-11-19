@@ -7,16 +7,23 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "browser": null,
+      "import": "./dist/server.js"
     }
   },
   "files": [
     "dist"
   ],
   "scripts": {
+    "test": "node --test test/environment.test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "build": "tsc -p tsconfig.json"
   },
   "devDependencies": {
+    "@types/node": "24.19.2",
     "typescript": "5.9.3"
   }
 }

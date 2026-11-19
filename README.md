@@ -13,6 +13,15 @@ corepack pnpm --version
 corepack pnpm install --frozen-lockfile
 ```
 
+For a new checkout, copy the local environment templates without overwriting existing files:
+
+```sh
+cp -n apps/api/.env.example apps/api/.env
+cp -n apps/web/.env.example apps/web/.env.local
+```
+
+Review the examples before use. They contain placeholder local connection settings; PostgreSQL/Redis services and clients are introduced in later steps. Do not commit real environment files.
+
 Corepack reads the exact pnpm version from `package.json` and may download it on first use. If Corepack is unavailable, install Corepack or exactly pnpm 10.34.9 using your Node tooling. `pnpm install --frozen-lockfile` is equivalent when the pnpm command is available. Engine validation requires the pinned Node and pnpm versions.
 
 Run all dependency operations from the repository root. `pnpm-workspace.yaml` includes future `apps/*` and `packages/*` projects and shares one root `pnpm-lock.yaml`. Use `pnpm --filter <package-name> add <dependency>` for an application/package, or `pnpm add -Dw <dependency>` for root development tooling. Commit lockfile changes with dependency changes; do not create npm/yarn lockfiles or run independent installs inside workspace packages.
@@ -56,13 +65,13 @@ corepack pnpm start:api
 
 `GET /api/v1` returns `{"name":"PulseWatch API","version":"v1"}`. This is API identity metadata; it does not report dependency readiness or monitoring health. Unsupported and unimplemented routes return 404. `PORT` defaults to `3001` and must be an integer from 1 through 65535; `HOST` defaults to `127.0.0.1`. For example, `PORT=3002 corepack pnpm dev:api` changes the port. Stop processes with Ctrl+C. The smoke test binds an ephemeral loopback port and closes it afterward.
 
-Database/Redis connections, authentication, standardized error envelopes, frontend API integration and operational health probes remain later checklist work. This scaffold requires no credentials and enables no cross-origin access.
+Database/Redis connections, authentication, standardized error envelopes, frontend API integration and operational health probes remain later checklist work. API startup now requires valid connection settings but does not connect to those services or claim readiness. Cross-origin access is not enabled.
 
 ## Shared packages
 
 Both applications depend on `@pulsewatch/config` and `@pulsewatch/contracts` through `workspace:*` links:
 
-- `packages/config` exports browser-safe `PRODUCT_NAME`, `API_VERSION` and `API_PREFIX` constants. It must not export credentials, read server environment variables or import application/framework modules.
+- The root `packages/config` entry exports browser-safe `PRODUCT_NAME`, `API_VERSION` and `API_PREFIX` constants. It must not export credentials, read server environment variables or import application/framework modules. Server environment validation is isolated in `@pulsewatch/config/server`, whose browser export is blocked.
 - `packages/contracts` exports `ProductIdentity` and `ApiInformation` types for the existing product/API metadata. Consumers use `import type`; these definitions introduce no runtime validation or business rules. Future API client generation remains later work.
 
 Both packages are private ESM packages, built with TypeScript **5.9.3**, with compiled JavaScript and declaration exports in ignored `dist/` directories. Neither has runtime dependencies. The dependency direction is applications → shared packages; shared packages must not import applications.
@@ -108,6 +117,38 @@ ESLint **10.15.0** uses root `eslint.config.mjs`: JavaScript recommended rules f
 Pinned lint dependencies are `@eslint/js` **10.0.1**, `eslint-config-next` **16.4.6**, `typescript-eslint` **8.73.0**, `globals` **17.14.0** and root TypeScript **6.0.3**. Application compiler pins remain unchanged. Some transitive Next.js plugins still declare peer ranges ending at ESLint 9; pnpm reports these known upstream range warnings despite the installed Next.js guidance supporting ESLint 10. The configured rules have been exercised with ESLint 10; no peer overrides or lint bypasses are configured.
 
 Prettier **3.10.1** owns formatting via `.prettierrc.json` (two spaces, double quotes, semicolons, trailing commas, 80 columns and LF). It formats supported source, JSON, YAML, CSS and the README. ESLint does not add competing style rules. `.prettierignore`, ESLint global ignores and the existing Git policy exclude generated output/dependencies; generated `pnpm-lock.yaml` and local tool metadata are not reformatted. The existing ignored `docs/` directory is excluded from bulk formatting. A second `format` run should leave file contents unchanged.
+
+## Environment configuration
+
+The API loads `apps/api/.env` using Node's built-in environment-file loader before validation; existing process variables take precedence, and a missing file is allowed if values are supplied by the process environment. Other read failures stop startup. No root environment file or API `.env.local` file is loaded. Next.js uses its normal `apps/web/.env*` loading rules.
+
+| Setting        | Process                 | Required/default          | Validation                                                                                                                        |
+| -------------- | ----------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL` | API                     | Required                  | `postgres:`/`postgresql:` URL with a hostname and database name.                                                                  |
+| `REDIS_URL`    | API                     | Required                  | `redis:`/`rediss:` URL with hostname and optional nonnegative database index.                                                     |
+| `HOST`         | API                     | `127.0.0.1`               | Hostname or IP address, without a URL scheme/credentials.                                                                         |
+| `PORT`         | API                     | `3001`                    | Decimal integer from 1 to 65535.                                                                                                  |
+| `NODE_ENV`     | API/web                 | `development` when absent | `development`, `test` or `production`; let Next.js set its own mode.                                                              |
+| `WEB_ORIGIN`   | Web build/start/typegen | Required                  | HTTP/HTTPS origin only, without credentials, path, query or fragment. Used as the metadata base. Use HTTPS for a real deployment. |
+
+Validation runs before the API creates its Nest application and when Next.js loads its configuration. Invalid/missing values produce field-name/rule errors without echoing submitted values, URL credentials or parser causes. Validation checks configuration shape only; it does not establish connectivity or dependency readiness. Future workers, email delivery and secret encryption will add their own required settings with their implementation steps.
+
+`@pulsewatch/config/server` exports validation functions that accept explicit environment objects; it never reads global environment variables on import and is not re-exported from public constants. Only server code may import it. Never use `NEXT_PUBLIC_` for database URLs, queue credentials or encryption/session secrets, and never place them in Next.js's `env` configuration.
+
+Run configuration validation tests with:
+
+```sh
+corepack pnpm test:config
+```
+
+Web builds and root typechecks require `WEB_ORIGIN` from the copied template or process environment. For example, without creating local files:
+
+```sh
+WEB_ORIGIN=http://localhost:3000 corepack pnpm typecheck
+WEB_ORIGIN=http://localhost:3000 corepack pnpm build:web
+```
+
+The examples use no real credentials. Replace the database password when configuring local services; use separately managed production secrets. Do not log the returned API configuration object because it contains connection strings.
 
 ## Implementation references
 
