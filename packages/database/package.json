@@ -3,9 +3,13 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./testing": "./testing/factories.mjs"
+  },
   "scripts": {
     "db:migrate": "prisma migrate deploy",
     "db:validate": "prisma validate",
+    "test": "node --test test/*.test.mjs",
     "typecheck": "prisma validate"
   },
   "devDependencies": {

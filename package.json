@@ -11,6 +11,7 @@
     "db:migrate": "pnpm --filter @pulsewatch/database db:migrate",
     "db:validate": "pnpm --filter @pulsewatch/database db:validate",
     "test:config": "pnpm build:shared && pnpm --filter @pulsewatch/config test",
+    "test:database": "pnpm --filter @pulsewatch/database test",
     "lint": "eslint . --max-warnings=0",
     "lint:fix": "eslint . --fix --max-warnings=0",
     "format": "prettier . --write",
