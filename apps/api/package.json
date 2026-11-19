@@ -4,12 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "nest start --watch",
-    "build": "nest build",
+    "dev": "pnpm --workspace-root build:shared && nest start --watch",
+    "build": "pnpm --workspace-root build:shared && nest build",
     "start": "node dist/main.js",
     "test:smoke": "node --test test/smoke.test.mjs"
   },
   "dependencies": {
+    "@pulsewatch/config": "workspace:*",
+    "@pulsewatch/contracts": "workspace:*",
     "@nestjs/common": "12.5.1",
     "@nestjs/core": "12.5.1",
     "@nestjs/platform-express": "12.5.1",
