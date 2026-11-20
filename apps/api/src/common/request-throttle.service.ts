@@ -58,6 +58,19 @@ export class RequestThrottleService implements OnApplicationShutdown {
     write: positiveInteger(process.env.RATE_LIMIT_WRITE_PER_MINUTE, 60),
   };
 
+  async check(scope: string, identity: string, limit: number) {
+    if (this.redis.status === "wait") await this.redis.connect();
+    const identityHash = createHash("sha256")
+      .update(identity)
+      .digest("hex")
+      .slice(0, 32);
+    return checkRedisLimit(
+      this.redis,
+      `pulsewatch:rate:${scope}:${identityHash}`,
+      limit,
+    );
+  }
+
   middleware() {
     return async (
       request: ThrottleRequest,
@@ -70,17 +83,8 @@ export class RequestThrottleService implements OnApplicationShutdown {
         ? "read"
         : "write";
       const identity = request.ip ?? request.socket.remoteAddress ?? "unknown";
-      const identityHash = createHash("sha256")
-        .update(identity)
-        .digest("hex")
-        .slice(0, 32);
       try {
-        if (this.redis.status === "wait") await this.redis.connect();
-        const decision = await checkRedisLimit(
-          this.redis,
-          `pulsewatch:rate:${kind}:${identityHash}`,
-          this.limits[kind],
-        );
+        const decision = await this.check(kind, identity, this.limits[kind]);
         if (!decision.allowed) {
           response.setHeader("Retry-After", String(decision.retryAfter));
           response.status(429).json({
