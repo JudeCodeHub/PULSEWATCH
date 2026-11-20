@@ -1,7 +1,11 @@
 import { PrismaPg } from "@prisma/adapter-pg";
-import { Prisma, PrismaClient } from "../generated/prisma/client.js";
+import {
+  AccountTokenPurpose,
+  Prisma,
+  PrismaClient,
+} from "../generated/prisma/client.js";
 
-export { Prisma };
+export { AccountTokenPurpose, Prisma };
 export type DatabaseClient = PrismaClient;
 
 export function createDatabaseClient(connectionString: string): PrismaClient {
