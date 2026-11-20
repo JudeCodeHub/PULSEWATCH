@@ -3,9 +3,10 @@ import {
   AccountTokenPurpose,
   Prisma,
   PrismaClient,
+  WorkspaceRole,
 } from "../generated/prisma/client.js";
 
-export { AccountTokenPurpose, Prisma };
+export { AccountTokenPurpose, Prisma, WorkspaceRole };
 export type DatabaseClient = PrismaClient;
 
 export function createDatabaseClient(connectionString: string): PrismaClient {

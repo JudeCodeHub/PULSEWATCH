@@ -27,6 +27,13 @@ import { RequestThrottleService } from "../common/request-throttle.service.js";
     SessionGuard,
     SessionService,
   ],
-  exports: [AccountTokenService, PasswordHasher, RequestThrottleService],
+  exports: [
+    AccountTokenService,
+    DatabaseService,
+    PasswordHasher,
+    RequestThrottleService,
+    SessionGuard,
+    SessionService,
+  ],
 })
 export class AuthModule {}
