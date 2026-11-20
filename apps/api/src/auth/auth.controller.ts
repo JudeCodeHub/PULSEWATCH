@@ -11,6 +11,7 @@ import {
   Req,
   Res,
   UseGuards,
+  UnauthorizedException,
 } from "@nestjs/common";
 import {
   ApiAcceptedResponse,
@@ -69,10 +70,18 @@ import {
 // Nest needs this value import for emitted dependency-injection metadata.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { PasswordResetService } from "./password-reset.service.js";
+// Nest needs this value import for emitted dependency-injection metadata.
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { AuthThrottleService } from "./auth-throttle.service.js";
 
 interface CookieResponse {
   cookie(name: string, value: string, options: object): void;
   clearCookie(name: string, options: object): void;
+}
+
+interface ClientAddressRequest {
+  ip?: string;
+  socket: { remoteAddress?: string };
 }
 
 @ApiTags("Accounts")
@@ -84,6 +93,7 @@ export class AuthController {
     private readonly loginService: LoginService,
     private readonly sessions: SessionService,
     private readonly passwordReset: PasswordResetService,
+    private readonly authThrottle: AuthThrottleService,
   ) {}
 
   @Post("register")
@@ -114,9 +124,22 @@ export class AuthController {
   @ApiUnprocessableEntityResponse({ type: ApiErrorResponseDto })
   async login(
     @Body() input: LoginDto,
+    @Req() request: ClientAddressRequest,
     @Res({ passthrough: true }) response: CookieResponse,
   ): Promise<LoggedInDto> {
-    const session = await this.loginService.login(input.email, input.password);
+    let session;
+    try {
+      session = await this.loginService.login(input.email, input.password);
+    } catch (error: unknown) {
+      if (error instanceof UnauthorizedException) {
+        await this.authThrottle.enforce(
+          "login",
+          input.email,
+          request.ip ?? request.socket.remoteAddress ?? "unknown",
+        );
+      }
+      throw error;
+    }
     response.cookie(SESSION_COOKIE_NAME, session.token, sessionCookieOptions());
     return { authenticated: true, expiresAt: session.expiresAt.toISOString() };
   }
@@ -188,7 +211,20 @@ export class AuthController {
   @ApiAcceptedResponse({ type: PasswordResetAcceptedDto })
   requestPasswordReset(
     @Body() input: RequestPasswordResetDto,
+    @Req() request: ClientAddressRequest,
   ): Promise<PasswordResetAcceptedDto> {
+    return this.requestPasswordResetWithThrottle(input, request);
+  }
+
+  private async requestPasswordResetWithThrottle(
+    input: RequestPasswordResetDto,
+    request: ClientAddressRequest,
+  ): Promise<PasswordResetAcceptedDto> {
+    await this.authThrottle.enforce(
+      "reset",
+      input.email,
+      request.ip ?? request.socket.remoteAddress ?? "unknown",
+    );
     return this.passwordReset.request(input.email);
   }
 

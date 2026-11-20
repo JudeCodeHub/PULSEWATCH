@@ -9,20 +9,24 @@ import { RegistrationService } from "./registration.service.js";
 import { SessionGuard } from "./session.guard.js";
 import { SessionService } from "./session.service.js";
 import { PasswordResetService } from "./password-reset.service.js";
+import { AuthThrottleService } from "./auth-throttle.service.js";
+import { RequestThrottleService } from "../common/request-throttle.service.js";
 
 @Module({
   controllers: [AuthController],
   providers: [
     AccountTokenService,
+    AuthThrottleService,
     DatabaseService,
     EmailVerificationService,
     LoginService,
     PasswordHasher,
     PasswordResetService,
     RegistrationService,
+    RequestThrottleService,
     SessionGuard,
     SessionService,
   ],
-  exports: [AccountTokenService, PasswordHasher],
+  exports: [AccountTokenService, PasswordHasher, RequestThrottleService],
 })
 export class AuthModule {}
