@@ -18,6 +18,7 @@ next-env.d.ts
 # NestJS / TypeScript / monorepo build output
 dist/
 build/
+packages/database/generated/
 *.tsbuildinfo
 .turbo/
 .nx/
