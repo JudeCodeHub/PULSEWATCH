@@ -7,10 +7,10 @@ import {
   ApiUnprocessableEntityResponse,
 } from "@nestjs/swagger";
 import { ApiErrorResponseDto } from "../common/api-error.dto.js";
+import { RegisteredAccountDto } from "./registration.dto.js";
 // Nest needs this value import for emitted DTO validation metadata.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { RegisterAccountDto } from "./registration.dto.js";
-import type { RegisteredAccountDto } from "./registration.dto.js";
 // Nest needs this value import for emitted dependency-injection metadata.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { RegistrationService } from "./registration.service.js";
