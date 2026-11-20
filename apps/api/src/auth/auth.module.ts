@@ -8,6 +8,7 @@ import { LoginService } from "./login.service.js";
 import { RegistrationService } from "./registration.service.js";
 import { SessionGuard } from "./session.guard.js";
 import { SessionService } from "./session.service.js";
+import { PasswordResetService } from "./password-reset.service.js";
 
 @Module({
   controllers: [AuthController],
@@ -17,6 +18,7 @@ import { SessionService } from "./session.service.js";
     EmailVerificationService,
     LoginService,
     PasswordHasher,
+    PasswordResetService,
     RegistrationService,
     SessionGuard,
     SessionService,

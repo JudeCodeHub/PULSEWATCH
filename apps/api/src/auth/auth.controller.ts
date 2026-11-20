@@ -10,6 +10,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import {
+  ApiAcceptedResponse,
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCreatedResponse,
@@ -48,6 +49,19 @@ import type { SessionRequest } from "./session.service.js";
 // Nest needs this value import for emitted dependency-injection metadata.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { SessionService } from "./session.service.js";
+import {
+  PasswordResetAcceptedDto,
+  PasswordResetCompletedDto,
+} from "./password-reset.dto.js";
+// Nest needs these value imports for emitted DTO validation metadata.
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import {
+  CompletePasswordResetDto,
+  RequestPasswordResetDto,
+} from "./password-reset.dto.js";
+// Nest needs this value import for emitted dependency-injection metadata.
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { PasswordResetService } from "./password-reset.service.js";
 
 interface CookieResponse {
   cookie(name: string, value: string, options: object): void;
@@ -62,6 +76,7 @@ export class AuthController {
     private readonly emailVerification: EmailVerificationService,
     private readonly loginService: LoginService,
     private readonly sessions: SessionService,
+    private readonly passwordReset: PasswordResetService,
   ) {}
 
   @Post("register")
@@ -135,5 +150,26 @@ export class AuthController {
       sameSite: "lax",
       path: "/",
     });
+  }
+
+  @Post("password-reset/request")
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({ summary: "Request a password reset" })
+  @ApiAcceptedResponse({ type: PasswordResetAcceptedDto })
+  requestPasswordReset(
+    @Body() input: RequestPasswordResetDto,
+  ): Promise<PasswordResetAcceptedDto> {
+    return this.passwordReset.request(input.email);
+  }
+
+  @Post("password-reset/complete")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Complete a password reset" })
+  @ApiOkResponse({ type: PasswordResetCompletedDto })
+  @ApiBadRequestResponse({ type: ApiErrorResponseDto })
+  completePasswordReset(
+    @Body() input: CompletePasswordResetDto,
+  ): Promise<PasswordResetCompletedDto> {
+    return this.passwordReset.complete(input.token, input.password);
   }
 }
