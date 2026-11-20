@@ -1,11 +1,10 @@
 import { Module } from "@nestjs/common";
 import { AppController } from "./app.controller.js";
 import { ExamplesController } from "./examples.controller.js";
-import { PasswordHasher } from "./auth/password-hasher.js";
+import { AuthModule } from "./auth/auth.module.js";
 
 @Module({
+  imports: [AuthModule],
   controllers: [AppController, ExamplesController],
-  providers: [PasswordHasher],
-  exports: [PasswordHasher],
 })
 export class AppModule {}

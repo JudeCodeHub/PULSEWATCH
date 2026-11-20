@@ -17,7 +17,7 @@
     "format": "prettier . --write",
     "format:check": "prettier . --check",
     "typecheck": "pnpm build:shared && pnpm --recursive typecheck",
-    "build:shared": "pnpm --filter @pulsewatch/config --filter @pulsewatch/contracts --recursive build",
+    "build:shared": "pnpm --filter @pulsewatch/config --filter @pulsewatch/contracts --filter @pulsewatch/database --recursive build",
     "dev:web": "pnpm --filter @pulsewatch/web dev",
     "build:web": "pnpm --filter @pulsewatch/web build",
     "start:web": "pnpm --filter @pulsewatch/web start",

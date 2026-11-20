@@ -4,15 +4,31 @@
   "private": true,
   "type": "module",
   "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    },
     "./testing": "./testing/factories.mjs"
   },
+  "files": [
+    "dist",
+    "testing"
+  ],
   "scripts": {
+    "generate": "DATABASE_URL=postgresql://generate:generate@127.0.0.1:1/generate prisma generate",
+    "build": "pnpm generate && tsc -p tsconfig.json",
     "db:migrate": "prisma migrate deploy",
-    "db:validate": "prisma validate",
+    "db:validate": "DATABASE_URL=postgresql://validate:validate@127.0.0.1:1/validate prisma validate",
     "test": "node --test test/*.test.mjs",
-    "typecheck": "prisma validate"
+    "typecheck": "pnpm generate && pnpm db:validate && tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
-    "prisma": "7.10.1"
+    "@types/node": "24.19.2",
+    "prisma": "7.10.1",
+    "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1"
   }
 }
