@@ -4,6 +4,7 @@ import { AccountTokenService } from "./account-token.service.js";
 import { AuthController } from "./auth.controller.js";
 import { EmailVerificationService } from "./email-verification.service.js";
 import { PasswordHasher } from "./password-hasher.js";
+import { LoginService } from "./login.service.js";
 import { RegistrationService } from "./registration.service.js";
 
 @Module({
@@ -12,6 +13,7 @@ import { RegistrationService } from "./registration.service.js";
     AccountTokenService,
     DatabaseService,
     EmailVerificationService,
+    LoginService,
     PasswordHasher,
     RegistrationService,
   ],
