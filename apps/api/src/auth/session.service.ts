@@ -1,4 +1,8 @@
-import { Injectable, UnauthorizedException } from "@nestjs/common";
+import {
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from "@nestjs/common";
 // Nest needs this value import for emitted dependency-injection metadata.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { DatabaseService } from "../database/database.service.js";
@@ -59,5 +63,35 @@ export class SessionService {
       where: { id: sessionId, revokedAt: null },
       data: { revokedAt: now },
     });
+  }
+
+  async list(userId: string, currentSessionId: string) {
+    const sessions = await this.database.db.session.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        createdAt: true,
+        expiresAt: true,
+        revokedAt: true,
+      },
+    });
+    return sessions.map((session) => ({
+      ...session,
+      current: session.id === currentSessionId,
+    }));
+  }
+
+  async revoke(userId: string, sessionId: string, now = new Date()) {
+    const result = await this.database.db.session.updateMany({
+      where: { id: sessionId, userId, revokedAt: null },
+      data: { revokedAt: now },
+    });
+    if (result.count !== 1) {
+      throw new NotFoundException({
+        code: "SESSION_NOT_FOUND",
+        message: "Session not found.",
+      });
+    }
   }
 }

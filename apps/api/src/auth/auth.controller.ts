@@ -1,9 +1,12 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
+  Param,
+  ParseUUIDPipe,
   Post,
   Req,
   Res,
@@ -43,7 +46,7 @@ import { LoginDto } from "./login.dto.js";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { LoginService } from "./login.service.js";
 import { SESSION_COOKIE_NAME, SESSION_TTL_MS } from "./login.service.js";
-import { CurrentSessionDto } from "./session.dto.js";
+import { CurrentSessionDto, SessionSummaryDto } from "./session.dto.js";
 import { SessionGuard } from "./session.guard.js";
 import type { SessionRequest } from "./session.service.js";
 // Nest needs this value import for emitted dependency-injection metadata.
@@ -132,6 +135,45 @@ export class AuthController {
       userId: session.userId,
       expiresAt: session.expiresAt.toISOString(),
     };
+  }
+
+  @Get("sessions")
+  @UseGuards(SessionGuard)
+  @ApiOperation({ summary: "List the current user's sessions" })
+  @ApiOkResponse({ type: [SessionSummaryDto] })
+  async listSessions(
+    @Req() request: SessionRequest,
+  ): Promise<SessionSummaryDto[]> {
+    const current = request.session!;
+    const sessions = await this.sessions.list(current.userId, current.id);
+    return sessions.map((session) => ({
+      id: session.id,
+      createdAt: session.createdAt.toISOString(),
+      expiresAt: session.expiresAt.toISOString(),
+      revokedAt: session.revokedAt?.toISOString() ?? null,
+      current: session.current,
+    }));
+  }
+
+  @Delete("sessions/:sessionId")
+  @UseGuards(SessionGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: "Revoke one of the current user's sessions" })
+  async revokeSession(
+    @Param("sessionId", new ParseUUIDPipe()) sessionId: string,
+    @Req() request: SessionRequest,
+    @Res({ passthrough: true }) response: CookieResponse,
+  ): Promise<void> {
+    const current = request.session!;
+    await this.sessions.revoke(current.userId, sessionId);
+    if (sessionId === current.id) {
+      response.clearCookie(SESSION_COOKIE_NAME, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+      });
+    }
   }
 
   @Post("logout")
