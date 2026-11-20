@@ -18,6 +18,10 @@ export interface IssuedAccountToken {
   expiresAt: Date;
 }
 
+export interface PreparedAccountToken extends IssuedAccountToken {
+  tokenHash: string;
+}
+
 export function hashAccountToken(
   token: string,
   purpose: AccountTokenPurpose,
@@ -31,6 +35,18 @@ export function hashAccountToken(
     .digest("hex");
 }
 
+export function prepareAccountToken(
+  purpose: AccountTokenPurpose,
+  issuedAt = new Date(),
+): PreparedAccountToken {
+  const token = randomBytes(TOKEN_BYTES).toString("base64url");
+  return {
+    token,
+    tokenHash: hashAccountToken(token, purpose),
+    expiresAt: new Date(issuedAt.getTime() + TOKEN_LIFETIMES_MS[purpose]),
+  };
+}
+
 @Injectable()
 export class AccountTokenService {
   constructor(private readonly database: DatabaseService) {}
@@ -40,10 +56,9 @@ export class AccountTokenService {
     purpose: AccountTokenPurpose,
     issuedAt = new Date(),
   ): Promise<IssuedAccountToken> {
-    const token = randomBytes(TOKEN_BYTES).toString("base64url");
-    const tokenHash = hashAccountToken(token, purpose);
-    const expiresAt = new Date(
-      issuedAt.getTime() + TOKEN_LIFETIMES_MS[purpose],
+    const { token, tokenHash, expiresAt } = prepareAccountToken(
+      purpose,
+      issuedAt,
     );
 
     await this.database.db.accountToken.create({

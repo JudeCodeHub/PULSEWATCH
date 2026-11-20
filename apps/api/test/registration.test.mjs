@@ -18,6 +18,8 @@ test(
   { skip: integrationUrl ? false : "PW_REGISTRATION_DATABASE_URL is not set" },
   async (context) => {
     process.env.DATABASE_URL = integrationUrl;
+    process.env.ACCOUNT_EMAIL_KEY =
+      "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
     const database = createDatabaseClient(integrationUrl);
     const app = await createApp();
     await app.listen(0, "127.0.0.1");
@@ -59,5 +61,16 @@ test(
     assert.equal(users[0].verifiedAt, null);
     assert.match(users[0].passwordHash, /^\$argon2id\$/);
     assert.equal(users[0].passwordHash.includes(password), false);
+
+    const accountTokens = await database.accountToken.findMany();
+    const outboxEvents = await database.outboxEvent.findMany();
+    assert.equal(accountTokens.length, 1);
+    assert.equal(accountTokens[0].purpose, "VERIFY_EMAIL");
+    assert.equal(outboxEvents.length, 1);
+    assert.equal(outboxEvents[0].kind, "account.verify-email");
+    assert.equal(outboxEvents[0].aggregateId, accountTokens[0].id);
+    assert.equal(outboxEvents[0].payload.to, "owner@example.com");
+    assert.equal("token" in outboxEvents[0].payload, false);
+    assert.equal(typeof outboxEvents[0].payload.tokenCiphertext, "string");
   },
 );
