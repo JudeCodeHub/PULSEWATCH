@@ -8,6 +8,7 @@
     "dev": "pnpm --workspace-root build:shared && nest start --watch",
     "build": "pnpm --workspace-root build:shared && nest build",
     "benchmark:password": "node scripts/benchmark-password-hashing.mjs",
+    "dispatch:account-email": "node dist/email-outbox-runner.js",
     "start": "node dist/main.js",
     "test:smoke": "node --test test/*.test.mjs"
   },
