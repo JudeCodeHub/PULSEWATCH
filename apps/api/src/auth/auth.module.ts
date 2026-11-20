@@ -6,6 +6,8 @@ import { EmailVerificationService } from "./email-verification.service.js";
 import { PasswordHasher } from "./password-hasher.js";
 import { LoginService } from "./login.service.js";
 import { RegistrationService } from "./registration.service.js";
+import { SessionGuard } from "./session.guard.js";
+import { SessionService } from "./session.service.js";
 
 @Module({
   controllers: [AuthController],
@@ -16,6 +18,8 @@ import { RegistrationService } from "./registration.service.js";
     LoginService,
     PasswordHasher,
     RegistrationService,
+    SessionGuard,
+    SessionService,
   ],
   exports: [AccountTokenService, PasswordHasher],
 })

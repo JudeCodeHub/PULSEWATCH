@@ -1,10 +1,13 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Post,
+  Req,
   Res,
+  UseGuards,
 } from "@nestjs/common";
 import {
   ApiBadRequestResponse,
@@ -39,9 +42,16 @@ import { LoginDto } from "./login.dto.js";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { LoginService } from "./login.service.js";
 import { SESSION_COOKIE_NAME, SESSION_TTL_MS } from "./login.service.js";
+import { CurrentSessionDto } from "./session.dto.js";
+import { SessionGuard } from "./session.guard.js";
+import type { SessionRequest } from "./session.service.js";
+// Nest needs this value import for emitted dependency-injection metadata.
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { SessionService } from "./session.service.js";
 
 interface CookieResponse {
   cookie(name: string, value: string, options: object): void;
+  clearCookie(name: string, options: object): void;
 }
 
 @ApiTags("Accounts")
@@ -51,6 +61,7 @@ export class AuthController {
     private readonly registration: RegistrationService,
     private readonly emailVerification: EmailVerificationService,
     private readonly loginService: LoginService,
+    private readonly sessions: SessionService,
   ) {}
 
   @Post("register")
@@ -92,5 +103,37 @@ export class AuthController {
       maxAge: SESSION_TTL_MS,
     });
     return { authenticated: true, expiresAt: session.expiresAt.toISOString() };
+  }
+
+  @Get("session")
+  @UseGuards(SessionGuard)
+  @ApiOperation({ summary: "Read the current authenticated session" })
+  @ApiOkResponse({ type: CurrentSessionDto })
+  @ApiUnauthorizedResponse({ type: ApiErrorResponseDto })
+  currentSession(@Req() request: SessionRequest): CurrentSessionDto {
+    const session = request.session!;
+    return {
+      authenticated: true,
+      userId: session.userId,
+      expiresAt: session.expiresAt.toISOString(),
+    };
+  }
+
+  @Post("logout")
+  @UseGuards(SessionGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: "Revoke the current session" })
+  @ApiUnauthorizedResponse({ type: ApiErrorResponseDto })
+  async logout(
+    @Req() request: SessionRequest,
+    @Res({ passthrough: true }) response: CookieResponse,
+  ): Promise<void> {
+    await this.sessions.logout(request.session!.id);
+    response.clearCookie(SESSION_COOKIE_NAME, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+    });
   }
 }
