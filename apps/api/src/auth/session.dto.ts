@@ -10,3 +10,20 @@ export class CurrentSessionDto {
   @ApiProperty({ format: "date-time" })
   expiresAt!: string;
 }
+
+export class SessionSummaryDto {
+  @ApiProperty({ format: "uuid" })
+  id!: string;
+
+  @ApiProperty({ format: "date-time" })
+  createdAt!: string;
+
+  @ApiProperty({ format: "date-time" })
+  expiresAt!: string;
+
+  @ApiProperty({ format: "date-time", nullable: true })
+  revokedAt!: string | null;
+
+  @ApiProperty()
+  current!: boolean;
+}
