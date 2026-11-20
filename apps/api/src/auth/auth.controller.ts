@@ -45,7 +45,11 @@ import { LoginDto } from "./login.dto.js";
 // Nest needs this value import for emitted dependency-injection metadata.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { LoginService } from "./login.service.js";
-import { SESSION_COOKIE_NAME, SESSION_TTL_MS } from "./login.service.js";
+import { SESSION_COOKIE_NAME } from "./login.service.js";
+import {
+  clearSessionCookieOptions,
+  sessionCookieOptions,
+} from "./session-cookie.js";
 import { CurrentSessionDto, SessionSummaryDto } from "./session.dto.js";
 import { SessionGuard } from "./session.guard.js";
 import type { SessionRequest } from "./session.service.js";
@@ -113,13 +117,7 @@ export class AuthController {
     @Res({ passthrough: true }) response: CookieResponse,
   ): Promise<LoggedInDto> {
     const session = await this.loginService.login(input.email, input.password);
-    response.cookie(SESSION_COOKIE_NAME, session.token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: SESSION_TTL_MS,
-    });
+    response.cookie(SESSION_COOKIE_NAME, session.token, sessionCookieOptions());
     return { authenticated: true, expiresAt: session.expiresAt.toISOString() };
   }
 
@@ -167,12 +165,7 @@ export class AuthController {
     const current = request.session!;
     await this.sessions.revoke(current.userId, sessionId);
     if (sessionId === current.id) {
-      response.clearCookie(SESSION_COOKIE_NAME, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        path: "/",
-      });
+      response.clearCookie(SESSION_COOKIE_NAME, clearSessionCookieOptions());
     }
   }
 
@@ -186,12 +179,7 @@ export class AuthController {
     @Res({ passthrough: true }) response: CookieResponse,
   ): Promise<void> {
     await this.sessions.logout(request.session!.id);
-    response.clearCookie(SESSION_COOKIE_NAME, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-    });
+    response.clearCookie(SESSION_COOKIE_NAME, clearSessionCookieOptions());
   }
 
   @Post("password-reset/request")
