@@ -52,4 +52,36 @@ export class WorkspaceService {
       return workspace;
     });
   }
+
+  async updateSettings(
+    workspaceId: string,
+    actorId: string,
+    timezone: string,
+    requestId: string,
+  ) {
+    if (!validTimezone(timezone)) {
+      throw new BadRequestException({
+        code: "INVALID_TIMEZONE",
+        message: "Timezone must be a valid IANA timezone.",
+      });
+    }
+
+    return this.database.db.$transaction(async (transaction) => {
+      const workspace = await transaction.workspace.update({
+        where: { id: workspaceId },
+        data: { timezone },
+        select: { id: true, name: true, timezone: true, createdAt: true },
+      });
+      await appendAuditEvent(transaction, {
+        workspaceId,
+        actorId,
+        action: "workspace.settings_updated",
+        resourceType: "workspace",
+        resourceId: workspaceId,
+        changedFields: ["timezone"],
+        requestId,
+      });
+      return workspace;
+    });
+  }
 }
