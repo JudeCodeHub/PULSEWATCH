@@ -26,6 +26,11 @@ import { CreateWorkspaceDto } from "./workspace.dto.js";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { WorkspaceService } from "./workspace.service.js";
 import { WorkspaceGuard, type WorkspaceRequest } from "./workspace.guard.js";
+import {
+  RequireWorkspacePermission,
+  WorkspacePermission,
+  WorkspacePermissionGuard,
+} from "./workspace-permission.guard.js";
 
 @ApiTags("Workspaces")
 @Controller("workspaces")
@@ -55,7 +60,8 @@ export class WorkspaceController {
   }
 
   @Get(":workspaceId")
-  @UseGuards(SessionGuard, WorkspaceGuard)
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.READ)
   @ApiOperation({ summary: "Read a workspace available to the current user" })
   @ApiOkResponse({ type: WorkspaceDetailsDto })
   @ApiNotFoundResponse({ type: ApiErrorResponseDto })

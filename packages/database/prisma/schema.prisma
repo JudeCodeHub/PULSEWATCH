@@ -19,11 +19,13 @@ enum WorkspaceRole {
   OWNER
   ADMIN
   MEMBER
+  VIEWER
 }
 
 enum InvitationRole {
   ADMIN
   MEMBER
+  VIEWER
 }
 
 enum MonitorMethod {
