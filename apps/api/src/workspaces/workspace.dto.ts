@@ -25,6 +25,14 @@ export class UpdateWorkspaceSettingsDto {
   timezone!: string;
 }
 
+export class DeleteWorkspaceDto {
+  @ApiProperty({ description: "Exact workspace name confirmation" })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  confirmationName!: string;
+}
+
 export class WorkspaceDto {
   @ApiProperty({ format: "uuid" })
   id!: string;

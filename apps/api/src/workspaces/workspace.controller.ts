@@ -27,6 +27,7 @@ import { WorkspaceDetailsDto, WorkspaceDto } from "./workspace.dto.js";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import {
   CreateWorkspaceDto,
+  DeleteWorkspaceDto,
   UpdateWorkspaceSettingsDto,
 } from "./workspace.dto.js";
 // Nest needs this value import for emitted dependency-injection metadata.
@@ -249,6 +250,27 @@ export class WorkspaceController {
       workspaceId,
       request.session!.userId,
       input.userId,
+      getOrCreateRequestId(request),
+    );
+  }
+
+  @Delete(":workspaceId")
+  @UseGuards(
+    SessionGuard,
+    WorkspaceGuard,
+    WorkspacePermissionGuard,
+    RecentReauthenticationGuard,
+  )
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_OWNERSHIP)
+  async deleteWorkspace(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Body() input: DeleteWorkspaceDto,
+    @Req() request: WorkspaceRequest,
+  ): Promise<void> {
+    await this.workspaces.tombstone(
+      workspaceId,
+      request.session!.userId,
+      input.confirmationName,
       getOrCreateRequestId(request),
     );
   }
