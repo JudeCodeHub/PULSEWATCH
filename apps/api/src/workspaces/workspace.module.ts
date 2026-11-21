@@ -6,6 +6,7 @@ import { WorkspaceAuthorizationService } from "./workspace-authorization.service
 import { WorkspaceGuard } from "./workspace.guard.js";
 import { WorkspacePermissionGuard } from "./workspace-permission.guard.js";
 import { InvitationService } from "./invitation.service.js";
+import { MemberService } from "./member.service.js";
 
 @Module({
   imports: [AuthModule],
@@ -15,6 +16,7 @@ import { InvitationService } from "./invitation.service.js";
     WorkspaceGuard,
     WorkspacePermissionGuard,
     InvitationService,
+    MemberService,
     WorkspaceService,
   ],
   exports: [
