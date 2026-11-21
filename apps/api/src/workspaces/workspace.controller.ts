@@ -20,6 +20,7 @@ import {
 import { ApiErrorResponseDto } from "../common/api-error.dto.js";
 import { getOrCreateRequestId } from "../common/request-id.js";
 import { SessionGuard } from "../auth/session.guard.js";
+import { RecentReauthenticationGuard } from "../auth/recent-reauthentication.guard.js";
 import type { SessionRequest } from "../auth/session.service.js";
 import { WorkspaceDetailsDto, WorkspaceDto } from "./workspace.dto.js";
 // Nest needs this value import for emitted DTO validation metadata.
@@ -39,7 +40,7 @@ import { AcceptInvitationDto, CreateInvitationDto } from "./invitation.dto.js";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { InvitationService } from "./invitation.service.js";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
-import { UpdateMemberRoleDto } from "./member.dto.js";
+import { TransferOwnershipDto, UpdateMemberRoleDto } from "./member.dto.js";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { MemberService } from "./member.service.js";
 import {
@@ -227,6 +228,27 @@ export class WorkspaceController {
       userId,
       request.session!.userId,
       request.workspaceAccess!.role,
+      getOrCreateRequestId(request),
+    );
+  }
+
+  @Patch(":workspaceId/ownership")
+  @UseGuards(
+    SessionGuard,
+    WorkspaceGuard,
+    WorkspacePermissionGuard,
+    RecentReauthenticationGuard,
+  )
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_OWNERSHIP)
+  async transferOwnership(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Body() input: TransferOwnershipDto,
+    @Req() request: WorkspaceRequest,
+  ): Promise<void> {
+    await this.members.transferOwnership(
+      workspaceId,
+      request.session!.userId,
+      input.userId,
       getOrCreateRequestId(request),
     );
   }
