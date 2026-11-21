@@ -31,6 +31,12 @@ import {
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { WorkspaceService } from "./workspace.service.js";
 import { WorkspaceGuard, type WorkspaceRequest } from "./workspace.guard.js";
+import { InvitationDto } from "./invitation.dto.js";
+// Nest requires runtime imports for DTO and dependency injection metadata.
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { CreateInvitationDto } from "./invitation.dto.js";
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { InvitationService } from "./invitation.service.js";
 import {
   RequireWorkspacePermission,
   WorkspacePermission,
@@ -40,7 +46,10 @@ import {
 @ApiTags("Workspaces")
 @Controller("workspaces")
 export class WorkspaceController {
-  constructor(private readonly workspaces: WorkspaceService) {}
+  constructor(
+    private readonly workspaces: WorkspaceService,
+    private readonly invitations: InvitationService,
+  ) {}
 
   @Post()
   @UseGuards(SessionGuard)
@@ -104,5 +113,25 @@ export class WorkspaceController {
       role: request.workspaceAccess!.role,
       createdAt: workspace.createdAt.toISOString(),
     };
+  }
+
+  @Post(":workspaceId/invitations")
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_MEMBERS)
+  @ApiOperation({ summary: "Invite a workspace member" })
+  @ApiCreatedResponse({ type: InvitationDto })
+  async invite(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Body() input: CreateInvitationDto,
+    @Req() request: WorkspaceRequest,
+  ): Promise<InvitationDto> {
+    const invitation = await this.invitations.create(
+      workspaceId,
+      request.session!.userId,
+      input.email,
+      input.role,
+      getOrCreateRequestId(request),
+    );
+    return { ...invitation, expiresAt: invitation.expiresAt.toISOString() };
   }
 }

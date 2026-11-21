@@ -1,12 +1,13 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import {
   AccountTokenPurpose,
+  InvitationRole,
   Prisma,
   PrismaClient,
   WorkspaceRole,
 } from "../generated/prisma/client.js";
 
-export { AccountTokenPurpose, Prisma, WorkspaceRole };
+export { AccountTokenPurpose, InvitationRole, Prisma, WorkspaceRole };
 export type DatabaseClient = PrismaClient;
 
 export function createDatabaseClient(connectionString: string): PrismaClient {
