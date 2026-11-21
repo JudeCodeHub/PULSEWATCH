@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
@@ -133,5 +134,38 @@ export class WorkspaceController {
       getOrCreateRequestId(request),
     );
     return { ...invitation, expiresAt: invitation.expiresAt.toISOString() };
+  }
+
+  @Post(":workspaceId/invitations/:invitationId/resend")
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_MEMBERS)
+  async resendInvitation(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("invitationId", new ParseUUIDPipe()) invitationId: string,
+    @Req() request: WorkspaceRequest,
+  ): Promise<InvitationDto> {
+    const invitation = await this.invitations.resend(
+      workspaceId,
+      invitationId,
+      request.session!.userId,
+      getOrCreateRequestId(request),
+    );
+    return { ...invitation, expiresAt: invitation.expiresAt.toISOString() };
+  }
+
+  @Delete(":workspaceId/invitations/:invitationId")
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_MEMBERS)
+  async revokeInvitation(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("invitationId", new ParseUUIDPipe()) invitationId: string,
+    @Req() request: WorkspaceRequest,
+  ): Promise<void> {
+    await this.invitations.revoke(
+      workspaceId,
+      invitationId,
+      request.session!.userId,
+      getOrCreateRequestId(request),
+    );
   }
 }
