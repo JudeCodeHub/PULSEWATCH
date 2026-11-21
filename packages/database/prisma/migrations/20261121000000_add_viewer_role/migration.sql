@@ -1,0 +1,2 @@
+ALTER TYPE "WorkspaceRole" ADD VALUE 'VIEWER';
+ALTER TYPE "InvitationRole" ADD VALUE 'VIEWER';

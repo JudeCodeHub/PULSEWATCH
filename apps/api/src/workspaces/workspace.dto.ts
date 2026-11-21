@@ -45,8 +45,8 @@ export class WorkspaceDetailsDto {
   @ApiProperty({ example: "UTC" })
   timezone!: string;
 
-  @ApiProperty({ enum: ["OWNER", "ADMIN", "MEMBER"] })
-  role!: "OWNER" | "ADMIN" | "MEMBER";
+  @ApiProperty({ enum: ["OWNER", "ADMIN", "MEMBER", "VIEWER"] })
+  role!: "OWNER" | "ADMIN" | "MEMBER" | "VIEWER";
 
   @ApiProperty({ format: "date-time" })
   createdAt!: string;
