@@ -122,3 +122,90 @@ test("revocation removes the pending token in the same transaction", async () =>
     acceptedAt: null,
   });
 });
+
+test("only the verified invited email accepts once atomically", async () => {
+  const token = "A".repeat(43);
+  let membership;
+  let acceptedWhere;
+  const transaction = {
+    user: {
+      findUnique: async () => ({
+        normalizedEmail: "member@example.com",
+        verifiedAt: new Date(),
+      }),
+    },
+    invitation: {
+      findUnique: async ({ where }) => {
+        assert.equal(where.tokenHash, hashInvitationToken(token));
+        return {
+          id: "invitation-id",
+          workspaceId: "workspace-id",
+          email: "member@example.com",
+          role: InvitationRole.MEMBER,
+          acceptedAt: null,
+          expiresAt: new Date("2026-11-28T00:00:00.000Z"),
+        };
+      },
+      updateMany: async ({ where }) => {
+        acceptedWhere = where;
+        return { count: 1 };
+      },
+    },
+    membership: {
+      create: async ({ data }) => void (membership = data),
+    },
+    auditLog: { create: async () => ({ id: "audit-id" }) },
+  };
+  const service = new InvitationService({
+    db: { $transaction: async (work) => work(transaction) },
+  });
+
+  const result = await service.accept(
+    "user-id",
+    token,
+    "request-id",
+    new Date("2026-11-21T00:00:00.000Z"),
+  );
+  assert.equal(acceptedWhere.acceptedAt, null);
+  assert.deepEqual(membership, {
+    workspaceId: "workspace-id",
+    userId: "user-id",
+    role: "MEMBER",
+  });
+  assert.deepEqual(result, { workspaceId: "workspace-id", role: "MEMBER" });
+});
+
+test("a different or unverified email cannot accept", async () => {
+  const transaction = {
+    user: {
+      findUnique: async () => ({
+        normalizedEmail: "other@example.com",
+        verifiedAt: null,
+      }),
+    },
+    invitation: {
+      findUnique: async () => ({
+        id: "invitation-id",
+        workspaceId: "workspace-id",
+        email: "member@example.com",
+        role: InvitationRole.MEMBER,
+        acceptedAt: null,
+        expiresAt: new Date("2026-11-28T00:00:00.000Z"),
+      }),
+    },
+  };
+  const service = new InvitationService({
+    db: { $transaction: async (work) => work(transaction) },
+  });
+  await assert.rejects(
+    service.accept(
+      "user-id",
+      "A".repeat(43),
+      "request-id",
+      new Date("2026-11-21T00:00:00.000Z"),
+    ),
+    (error) =>
+      error.getStatus() === 403 &&
+      error.getResponse().code === "INVITATION_NOT_ACCEPTABLE",
+  );
+});
