@@ -16,6 +16,7 @@ import {
   ApiTags,
 } from "@nestjs/swagger";
 import { ApiErrorResponseDto } from "../common/api-error.dto.js";
+import { getOrCreateRequestId } from "../common/request-id.js";
 import { SessionGuard } from "../auth/session.guard.js";
 import type { SessionRequest } from "../auth/session.service.js";
 import { WorkspaceDetailsDto, WorkspaceDto } from "./workspace.dto.js";
@@ -51,6 +52,7 @@ export class WorkspaceController {
       request.session!.userId,
       input.name,
       input.timezone,
+      getOrCreateRequestId(request),
     );
     return {
       ...workspace,

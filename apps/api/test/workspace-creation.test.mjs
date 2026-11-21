@@ -20,6 +20,9 @@ test("each workspace and its initial owner commit in one transaction", async () 
         return { workspaceId: data.workspaceId };
       },
     },
+    auditLog: {
+      create: async () => ({ id: "audit-id" }),
+    },
   };
   let transactionCount = 0;
   const database = {
@@ -31,8 +34,13 @@ test("each workspace and its initial owner commit in one transaction", async () 
     },
   };
   const service = new WorkspaceService(database);
-  const first = await service.create("user-id", "First", "UTC");
-  const second = await service.create("user-id", "Second", "Asia/Colombo");
+  const first = await service.create("user-id", "First", "UTC", "request-1");
+  const second = await service.create(
+    "user-id",
+    "Second",
+    "Asia/Colombo",
+    "request-2",
+  );
 
   assert.notEqual(first.id, second.id);
   assert.equal(transactionCount, 2);

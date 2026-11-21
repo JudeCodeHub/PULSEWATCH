@@ -20,7 +20,8 @@ export interface AuthenticatedSession {
 }
 
 export interface SessionRequest {
-  headers: { cookie?: string };
+  headers: Record<string, string | string[] | undefined> & { cookie?: string };
+  requestId?: string;
   session?: AuthenticatedSession;
 }
 
