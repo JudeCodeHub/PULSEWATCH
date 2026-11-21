@@ -34,3 +34,20 @@ export class WorkspaceDto {
   @ApiProperty({ format: "date-time" })
   createdAt!: string;
 }
+
+export class WorkspaceDetailsDto {
+  @ApiProperty({ format: "uuid" })
+  id!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty({ example: "UTC" })
+  timezone!: string;
+
+  @ApiProperty({ enum: ["OWNER", "ADMIN", "MEMBER"] })
+  role!: "OWNER" | "ADMIN" | "MEMBER";
+
+  @ApiProperty({ format: "date-time" })
+  createdAt!: string;
+}

@@ -1,14 +1,31 @@
-import { Body, Controller, Post, Req, UseGuards } from "@nestjs/common";
-import { ApiCreatedResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Req,
+  UseGuards,
+} from "@nestjs/common";
+import {
+  ApiCreatedResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from "@nestjs/swagger";
+import { ApiErrorResponseDto } from "../common/api-error.dto.js";
 import { SessionGuard } from "../auth/session.guard.js";
 import type { SessionRequest } from "../auth/session.service.js";
-import { WorkspaceDto } from "./workspace.dto.js";
+import { WorkspaceDetailsDto, WorkspaceDto } from "./workspace.dto.js";
 // Nest needs this value import for emitted DTO validation metadata.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { CreateWorkspaceDto } from "./workspace.dto.js";
 // Nest needs this value import for emitted dependency-injection metadata.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { WorkspaceService } from "./workspace.service.js";
+import { WorkspaceGuard, type WorkspaceRequest } from "./workspace.guard.js";
 
 @ApiTags("Workspaces")
 @Controller("workspaces")
@@ -34,6 +51,23 @@ export class WorkspaceController {
       ...workspace,
       role: "OWNER",
       createdAt: workspace.createdAt.toISOString(),
+    };
+  }
+
+  @Get(":workspaceId")
+  @UseGuards(SessionGuard, WorkspaceGuard)
+  @ApiOperation({ summary: "Read a workspace available to the current user" })
+  @ApiOkResponse({ type: WorkspaceDetailsDto })
+  @ApiNotFoundResponse({ type: ApiErrorResponseDto })
+  get(
+    @Param("workspaceId", new ParseUUIDPipe()) _workspaceId: string,
+    @Req() request: WorkspaceRequest,
+  ): WorkspaceDetailsDto {
+    const access = request.workspaceAccess!;
+    return {
+      ...access.workspace,
+      role: access.role,
+      createdAt: access.workspace.createdAt.toISOString(),
     };
   }
 }
