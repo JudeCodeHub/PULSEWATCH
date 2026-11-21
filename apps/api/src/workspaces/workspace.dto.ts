@@ -18,6 +18,13 @@ export class CreateWorkspaceDto {
   timezone = "UTC";
 }
 
+export class UpdateWorkspaceSettingsDto {
+  @ApiProperty({ example: "Asia/Colombo", maxLength: 64 })
+  @IsString()
+  @MaxLength(64)
+  timezone!: string;
+}
+
 export class WorkspaceDto {
   @ApiProperty({ format: "uuid" })
   id!: string;
