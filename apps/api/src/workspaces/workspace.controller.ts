@@ -38,6 +38,10 @@ import { InvitationDto } from "./invitation.dto.js";
 import { AcceptInvitationDto, CreateInvitationDto } from "./invitation.dto.js";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { InvitationService } from "./invitation.service.js";
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { UpdateMemberRoleDto } from "./member.dto.js";
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { MemberService } from "./member.service.js";
 import {
   RequireWorkspacePermission,
   WorkspacePermission,
@@ -50,6 +54,7 @@ export class WorkspaceController {
   constructor(
     private readonly workspaces: WorkspaceService,
     private readonly invitations: InvitationService,
+    private readonly members: MemberService,
   ) {}
 
   @Post()
@@ -179,6 +184,32 @@ export class WorkspaceController {
     return this.invitations.accept(
       request.session!.userId,
       input.token,
+      getOrCreateRequestId(request),
+    );
+  }
+
+  @Get(":workspaceId/members")
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.READ)
+  listMembers(@Param("workspaceId", new ParseUUIDPipe()) workspaceId: string) {
+    return this.members.list(workspaceId);
+  }
+
+  @Patch(":workspaceId/members/:userId")
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_MEMBERS)
+  updateMemberRole(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("userId", new ParseUUIDPipe()) userId: string,
+    @Body() input: UpdateMemberRoleDto,
+    @Req() request: WorkspaceRequest,
+  ) {
+    return this.members.updateRole(
+      workspaceId,
+      userId,
+      request.session!.userId,
+      request.workspaceAccess!.role,
+      input.role,
       getOrCreateRequestId(request),
     );
   }
