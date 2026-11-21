@@ -151,6 +151,7 @@ model Invitation {
   tokenHash   String         @unique(map: "invitations_token_hash_key") @map("token_hash")
   expiresAt   DateTime       @map("expires_at") @db.Timestamptz(6)
   acceptedAt  DateTime?      @map("accepted_at") @db.Timestamptz(6)
+  lastSentAt  DateTime       @default(now()) @map("last_sent_at") @db.Timestamptz(6)
   createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
