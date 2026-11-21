@@ -1,5 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { IsEnum } from "class-validator";
+import { IsEnum, IsUUID } from "class-validator";
 import { WorkspaceRole } from "@pulsewatch/database";
 
 export class UpdateMemberRoleDto {
@@ -10,4 +10,10 @@ export class UpdateMemberRoleDto {
     VIEWER: WorkspaceRole.VIEWER,
   })
   role!: "ADMIN" | "MEMBER" | "VIEWER";
+}
+
+export class TransferOwnershipDto {
+  @ApiProperty({ format: "uuid" })
+  @IsUUID()
+  userId!: string;
 }

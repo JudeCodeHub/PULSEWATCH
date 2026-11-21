@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   ForbiddenException,
   Injectable,
@@ -139,5 +140,50 @@ export class MemberService {
       });
     });
   }
+
+  async transferOwnership(
+    workspaceId: string,
+    currentOwnerId: string,
+    nextOwnerId: string,
+    requestId: string,
+  ): Promise<void> {
+    if (currentOwnerId === nextOwnerId) throw denied();
+    await this.database.db.$transaction(async (transaction) => {
+      await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${workspaceId}, 0))`;
+      const memberships = await transaction.membership.findMany({
+        where: {
+          workspaceId,
+          userId: { in: [currentOwnerId, nextOwnerId] },
+        },
+        select: { userId: true, role: true },
+      });
+      const current = memberships.find(
+        (membership) => membership.userId === currentOwnerId,
+      );
+      const next = memberships.find(
+        (membership) => membership.userId === nextOwnerId,
+      );
+      if (current?.role !== WorkspaceRole.OWNER || !next) throw denied();
+
+      await transaction.membership.update({
+        where: {
+          workspaceId_userId: { workspaceId, userId: currentOwnerId },
+        },
+        data: { role: WorkspaceRole.ADMIN },
+      });
+      await transaction.membership.update({
+        where: { workspaceId_userId: { workspaceId, userId: nextOwnerId } },
+        data: { role: WorkspaceRole.OWNER },
+      });
+      await appendAuditEvent(transaction, {
+        workspaceId,
+        actorId: currentOwnerId,
+        action: "workspace.ownership_transferred",
+        resourceType: "workspace",
+        resourceId: workspaceId,
+        changedFields: ["ownerId"],
+        requestId,
+      });
+    });
+  }
 }
-import { randomUUID } from "node:crypto";
