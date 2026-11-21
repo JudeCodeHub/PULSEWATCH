@@ -15,6 +15,12 @@ const denied = () =>
     message: "You cannot change this membership role.",
   });
 
+const removalDenied = () =>
+  new ForbiddenException({
+    code: "MEMBERSHIP_REMOVAL_FORBIDDEN",
+    message: "You cannot remove this workspace member.",
+  });
+
 @Injectable()
 export class MemberService {
   constructor(private readonly database: DatabaseService) {}
@@ -79,4 +85,59 @@ export class MemberService {
       return membership;
     });
   }
+
+  async remove(
+    workspaceId: string,
+    targetUserId: string,
+    actorId: string,
+    actorRole: WorkspaceRole,
+    requestId: string,
+    now = new Date(),
+  ): Promise<void> {
+    await this.database.db.$transaction(async (transaction) => {
+      const target = await transaction.membership.findUnique({
+        where: { workspaceId_userId: { workspaceId, userId: targetUserId } },
+        select: { role: true },
+      });
+      if (!target) {
+        throw new NotFoundException({
+          code: "RESOURCE_NOT_FOUND",
+          message: "Resource not found.",
+        });
+      }
+      if (
+        target.role === WorkspaceRole.OWNER ||
+        (actorRole === WorkspaceRole.ADMIN &&
+          target.role === WorkspaceRole.ADMIN) ||
+        (actorRole !== WorkspaceRole.OWNER && actorRole !== WorkspaceRole.ADMIN)
+      ) {
+        throw removalDenied();
+      }
+
+      await transaction.membership.delete({
+        where: { workspaceId_userId: { workspaceId, userId: targetUserId } },
+      });
+      await transaction.outboxEvent.create({
+        data: {
+          kind: "workspace.membership-revoked",
+          aggregateId: randomUUID(),
+          payload: {
+            workspaceId,
+            userId: targetUserId,
+            revokedAt: now.toISOString(),
+          },
+        },
+        select: { id: true },
+      });
+      await appendAuditEvent(transaction, {
+        workspaceId,
+        actorId,
+        action: "membership.removed",
+        resourceType: "membership",
+        resourceId: targetUserId,
+        requestId,
+      });
+    });
+  }
 }
+import { randomUUID } from "node:crypto";

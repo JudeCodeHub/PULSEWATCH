@@ -213,4 +213,21 @@ export class WorkspaceController {
       getOrCreateRequestId(request),
     );
   }
+
+  @Delete(":workspaceId/members/:userId")
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_MEMBERS)
+  async removeMember(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("userId", new ParseUUIDPipe()) userId: string,
+    @Req() request: WorkspaceRequest,
+  ): Promise<void> {
+    await this.members.remove(
+      workspaceId,
+      userId,
+      request.session!.userId,
+      request.workspaceAccess!.role,
+      getOrCreateRequestId(request),
+    );
+  }
 }
