@@ -3,6 +3,7 @@ import { WorkspaceRole } from "@pulsewatch/database";
 // Nest needs this value import for emitted dependency-injection metadata.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { DatabaseService } from "../database/database.service.js";
+import { appendAuditEvent } from "../audit/audit-event.js";
 
 function validTimezone(timezone: string): boolean {
   try {
@@ -17,7 +18,12 @@ function validTimezone(timezone: string): boolean {
 export class WorkspaceService {
   constructor(private readonly database: DatabaseService) {}
 
-  async create(userId: string, name: string, timezone: string) {
+  async create(
+    userId: string,
+    name: string,
+    timezone: string,
+    requestId: string,
+  ) {
     if (!validTimezone(timezone)) {
       throw new BadRequestException({
         code: "INVALID_TIMEZONE",
@@ -33,6 +39,15 @@ export class WorkspaceService {
       await transaction.membership.create({
         data: { workspaceId: workspace.id, userId, role: WorkspaceRole.OWNER },
         select: { workspaceId: true },
+      });
+      await appendAuditEvent(transaction, {
+        workspaceId: workspace.id,
+        actorId: userId,
+        action: "workspace.created",
+        resourceType: "workspace",
+        resourceId: workspace.id,
+        changedFields: ["name", "timezone"],
+        requestId,
       });
       return workspace;
     });
