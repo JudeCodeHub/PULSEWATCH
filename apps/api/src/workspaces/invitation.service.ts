@@ -1,12 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
   ConflictException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import type { InvitationRole } from "@pulsewatch/database";
+import { WorkspaceRole, type InvitationRole } from "@pulsewatch/database";
 import { appendAuditEvent } from "../audit/audit-event.js";
 // Runtime import is required for Nest dependency injection.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
@@ -20,6 +21,13 @@ function inaccessible(): NotFoundException {
   return new NotFoundException({
     code: "RESOURCE_NOT_FOUND",
     message: "Resource not found.",
+  });
+}
+
+function unacceptable(): ForbiddenException {
+  return new ForbiddenException({
+    code: "INVITATION_NOT_ACCEPTABLE",
+    message: "Invitation cannot be accepted.",
   });
 }
 
@@ -180,6 +188,67 @@ export class InvitationService {
         resourceId: invitationId,
         requestId,
       });
+    });
+  }
+
+  async accept(
+    userId: string,
+    token: string,
+    requestId: string,
+    now = new Date(),
+  ) {
+    return this.database.db.$transaction(async (transaction) => {
+      const [user, invitation] = await Promise.all([
+        transaction.user.findUnique({
+          where: { id: userId },
+          select: { normalizedEmail: true, verifiedAt: true },
+        }),
+        transaction.invitation.findUnique({
+          where: { tokenHash: hashInvitationToken(token) },
+          select: {
+            id: true,
+            workspaceId: true,
+            email: true,
+            role: true,
+            acceptedAt: true,
+            expiresAt: true,
+          },
+        }),
+      ]);
+      if (
+        !user?.verifiedAt ||
+        !invitation ||
+        invitation.acceptedAt ||
+        invitation.expiresAt <= now ||
+        invitation.email !== user.normalizedEmail
+      ) {
+        throw unacceptable();
+      }
+
+      const consumed = await transaction.invitation.updateMany({
+        where: {
+          id: invitation.id,
+          acceptedAt: null,
+          expiresAt: { gt: now },
+        },
+        data: { acceptedAt: now },
+      });
+      if (consumed.count !== 1) throw unacceptable();
+
+      const role = WorkspaceRole[invitation.role];
+      await transaction.membership.create({
+        data: { workspaceId: invitation.workspaceId, userId, role },
+      });
+      await appendAuditEvent(transaction, {
+        workspaceId: invitation.workspaceId,
+        actorId: userId,
+        action: "invitation.accepted",
+        resourceType: "invitation",
+        resourceId: invitation.id,
+        changedFields: ["acceptedAt"],
+        requestId,
+      });
+      return { workspaceId: invitation.workspaceId, role };
     });
   }
 }

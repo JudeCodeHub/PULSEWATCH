@@ -1,6 +1,6 @@
 import { ApiProperty } from "@nestjs/swagger";
 import { Transform } from "class-transformer";
-import { IsEmail, IsEnum, MaxLength } from "class-validator";
+import { IsEmail, IsEnum, Matches, MaxLength } from "class-validator";
 import { InvitationRole } from "@pulsewatch/database";
 import { normalizeEmail } from "../auth/email.js";
 
@@ -27,4 +27,10 @@ export class InvitationDto {
 
   @ApiProperty({ format: "date-time" })
   expiresAt!: string;
+}
+
+export class AcceptInvitationDto {
+  @ApiProperty({ minLength: 43, maxLength: 43, writeOnly: true })
+  @Matches(/^[A-Za-z0-9_-]{43}$/)
+  token!: string;
 }

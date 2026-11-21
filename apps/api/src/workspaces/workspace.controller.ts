@@ -35,7 +35,7 @@ import { WorkspaceGuard, type WorkspaceRequest } from "./workspace.guard.js";
 import { InvitationDto } from "./invitation.dto.js";
 // Nest requires runtime imports for DTO and dependency injection metadata.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
-import { CreateInvitationDto } from "./invitation.dto.js";
+import { AcceptInvitationDto, CreateInvitationDto } from "./invitation.dto.js";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { InvitationService } from "./invitation.service.js";
 import {
@@ -165,6 +165,20 @@ export class WorkspaceController {
       workspaceId,
       invitationId,
       request.session!.userId,
+      getOrCreateRequestId(request),
+    );
+  }
+
+  @Post("invitations/accept")
+  @UseGuards(SessionGuard)
+  @ApiOperation({ summary: "Accept a workspace invitation" })
+  async acceptInvitation(
+    @Body() input: AcceptInvitationDto,
+    @Req() request: SessionRequest,
+  ) {
+    return this.invitations.accept(
+      request.session!.userId,
+      input.token,
       getOrCreateRequestId(request),
     );
   }
