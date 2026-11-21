@@ -17,6 +17,7 @@ export interface AuthenticatedSession {
   id: string;
   userId: string;
   expiresAt: Date;
+  reauthenticatedAt: Date | null;
 }
 
 export interface SessionRequest {
@@ -52,7 +53,12 @@ export class SessionService {
             revokedAt: null,
             expiresAt: { gt: now },
           },
-          select: { id: true, userId: true, expiresAt: true },
+          select: {
+            id: true,
+            userId: true,
+            expiresAt: true,
+            reauthenticatedAt: true,
+          },
         })
       : null;
     if (!session) throw new UnauthorizedException(unauthorized);

@@ -73,6 +73,10 @@ import { PasswordResetService } from "./password-reset.service.js";
 // Nest needs this value import for emitted dependency-injection metadata.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { AuthThrottleService } from "./auth-throttle.service.js";
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { ReauthenticateDto } from "./reauthentication.dto.js";
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { ReauthenticationService } from "./reauthentication.service.js";
 
 interface CookieResponse {
   cookie(name: string, value: string, options: object): void;
@@ -94,6 +98,7 @@ export class AuthController {
     private readonly sessions: SessionService,
     private readonly passwordReset: PasswordResetService,
     private readonly authThrottle: AuthThrottleService,
+    private readonly reauthentication: ReauthenticationService,
   ) {}
 
   @Post("register")
@@ -156,6 +161,21 @@ export class AuthController {
       userId: session.userId,
       expiresAt: session.expiresAt.toISOString(),
     };
+  }
+
+  @Post("reauthenticate")
+  @UseGuards(SessionGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async reauthenticate(
+    @Body() input: ReauthenticateDto,
+    @Req() request: SessionRequest,
+  ): Promise<void> {
+    const session = request.session!;
+    await this.reauthentication.reauthenticate(
+      session.id,
+      session.userId,
+      input.password,
+    );
   }
 
   @Get("sessions")

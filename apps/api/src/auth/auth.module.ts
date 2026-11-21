@@ -11,6 +11,8 @@ import { SessionService } from "./session.service.js";
 import { PasswordResetService } from "./password-reset.service.js";
 import { AuthThrottleService } from "./auth-throttle.service.js";
 import { RequestThrottleService } from "../common/request-throttle.service.js";
+import { ReauthenticationService } from "./reauthentication.service.js";
+import { RecentReauthenticationGuard } from "./recent-reauthentication.guard.js";
 
 @Module({
   controllers: [AuthController],
@@ -24,8 +26,11 @@ import { RequestThrottleService } from "../common/request-throttle.service.js";
     PasswordResetService,
     RegistrationService,
     RequestThrottleService,
+    ReauthenticationService,
+    RecentReauthenticationGuard,
     SessionGuard,
     SessionService,
+    RecentReauthenticationGuard,
   ],
   exports: [
     AccountTokenService,
