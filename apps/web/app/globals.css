@@ -120,6 +120,127 @@
   margin: 0;
 }
 
+.skip-link {
+  position: fixed;
+  z-index: 20;
+  top: 0.5rem;
+  left: 0.5rem;
+  padding: 0.65rem 1rem;
+  background: #fff;
+  transform: translateY(-150%);
+}
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+.app-shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template: auto 1fr / 15rem minmax(0, 1fr);
+}
+.app-header {
+  grid-column: 1 / -1;
+  min-height: 4.25rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1.25rem;
+  border-bottom: 1px solid #c6d6d0;
+  background: #fff;
+}
+.app-brand {
+  color: #174f44;
+  font-size: 1.2rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+.workspace-context {
+  display: grid;
+  margin-right: auto;
+}
+.workspace-context span {
+  color: #526760;
+  font-size: 0.75rem;
+  text-transform: capitalize;
+}
+.app-create {
+  text-decoration: none;
+}
+.app-sidebar {
+  padding: 1rem;
+  border-right: 1px solid #c6d6d0;
+  background: #edf4f1;
+}
+.app-nav {
+  display: grid;
+  gap: 0.35rem;
+}
+.app-nav a {
+  padding: 0.7rem 0.8rem;
+  border-radius: 0.45rem;
+  color: #29453e;
+  text-decoration: none;
+}
+.app-nav a[aria-current="page"] {
+  color: #fff;
+  background: #27695b;
+  font-weight: 700;
+}
+.app-content {
+  width: 100%;
+  max-width: 80rem;
+  margin: 0 auto;
+  padding: 2rem;
+}
+.mobile-navigation {
+  display: none;
+  position: relative;
+}
+.mobile-navigation summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.mobile-navigation .app-nav {
+  position: absolute;
+  z-index: 10;
+  right: 0;
+  top: 2.5rem;
+  min-width: 13rem;
+  padding: 0.75rem;
+  border: 1px solid #9db4ac;
+  border-radius: 0.5rem;
+  background: #fff;
+  box-shadow: 0 0.75rem 2rem rgb(18 31 36 / 20%);
+}
+
+@media (max-width: 760px) {
+  .app-shell {
+    display: block;
+  }
+  .app-sidebar,
+  .app-create {
+    display: none;
+  }
+  .mobile-navigation {
+    display: block;
+  }
+  .app-header {
+    position: sticky;
+    z-index: 10;
+    top: 0;
+    padding-inline: 1rem;
+  }
+  .workspace-context strong {
+    max-width: 9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .app-content {
+    padding: 1.25rem 1rem;
+  }
+}
+
 body {
   margin: 0;
 }
