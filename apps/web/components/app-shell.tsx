@@ -1,0 +1,99 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
+import { PRODUCT_NAME } from "@pulsewatch/config";
+
+export type WorkspaceRole = "OWNER" | "ADMIN" | "MEMBER" | "VIEWER";
+
+interface ActiveWorkspace {
+  id: string;
+  name: string;
+  role: WorkspaceRole;
+}
+
+const navigation: Array<{
+  segment: string;
+  label: string;
+  roles?: WorkspaceRole[];
+}> = [
+  { segment: "", label: "Overview" },
+  { segment: "monitors", label: "Monitors" },
+  { segment: "incidents", label: "Incidents" },
+  { segment: "members", label: "Team" },
+  { segment: "settings", label: "Settings", roles: ["OWNER", "ADMIN"] },
+];
+
+function WorkspaceNavigation({ workspace }: { workspace: ActiveWorkspace }) {
+  const pathname = usePathname();
+  const base = `/workspaces/${workspace.id}`;
+
+  return (
+    <nav aria-label="Workspace navigation" className="app-nav">
+      {navigation
+        .filter((item) => !item.roles || item.roles.includes(workspace.role))
+        .map((item) => {
+          const href = item.segment ? `${base}/${item.segment}` : base;
+          const active =
+            item.segment === ""
+              ? pathname === href
+              : pathname === href || pathname.startsWith(`${href}/`);
+          return (
+            <Link
+              key={item.label}
+              href={href}
+              aria-current={active ? "page" : undefined}
+            >
+              {item.label}
+            </Link>
+          );
+        })}
+    </nav>
+  );
+}
+
+export function AppShell({
+  workspace,
+  children,
+}: {
+  workspace: ActiveWorkspace;
+  children: ReactNode;
+}) {
+  const canCreateMonitor = workspace.role !== "VIEWER";
+
+  return (
+    <div className="app-shell">
+      <a className="skip-link" href="#main-content">
+        Skip to main content
+      </a>
+      <header className="app-header">
+        <Link href="/" className="app-brand">
+          {PRODUCT_NAME}
+        </Link>
+        <div className="workspace-context" aria-label="Active workspace">
+          <strong>{workspace.name}</strong>
+          <span>{workspace.role.toLowerCase()}</span>
+        </div>
+        {canCreateMonitor && (
+          <Link
+            className="ui-button ui-button--primary app-create"
+            href={`/workspaces/${workspace.id}/monitors/new`}
+          >
+            New monitor
+          </Link>
+        )}
+        <details className="mobile-navigation">
+          <summary>Menu</summary>
+          <WorkspaceNavigation workspace={workspace} />
+        </details>
+      </header>
+      <aside className="app-sidebar">
+        <WorkspaceNavigation workspace={workspace} />
+      </aside>
+      <main id="main-content" className="app-content" tabIndex={-1}>
+        {children}
+      </main>
+    </div>
+  );
+}
