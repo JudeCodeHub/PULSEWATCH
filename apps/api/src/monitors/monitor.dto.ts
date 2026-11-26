@@ -235,6 +235,18 @@ export class UpdateMonitorDto {
   @IsString({ each: true })
   tags?: string[];
 
+  @ApiPropertyOptional({
+    type: "object",
+    nullable: true,
+    description:
+      "Omit to preserve headers, provide an object to replace, or null to remove",
+    additionalProperties: { type: "string" },
+  })
+  @IsOptional()
+  @IsObject()
+  @IsOutboundHeaderSet()
+  headers?: Record<string, string> | null;
+
   @IsOptional()
   @IsBoolean()
   enabled?: boolean;
