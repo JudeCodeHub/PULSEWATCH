@@ -155,6 +155,15 @@ export class WorkspaceController {
     return { ...invitation, expiresAt: invitation.expiresAt.toISOString() };
   }
 
+  @Get(":workspaceId/invitations")
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_MEMBERS)
+  listInvitations(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+  ) {
+    return this.invitations.list(workspaceId);
+  }
+
   @Post(":workspaceId/invitations/:invitationId/resend")
   @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
   @RequireWorkspacePermission(WorkspacePermission.MANAGE_MEMBERS)
