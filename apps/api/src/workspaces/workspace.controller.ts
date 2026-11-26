@@ -82,6 +82,18 @@ export class WorkspaceController {
     };
   }
 
+  @Get()
+  @UseGuards(SessionGuard)
+  @ApiOperation({ summary: "List workspaces available to the current user" })
+  async list(@Req() request: SessionRequest): Promise<WorkspaceDetailsDto[]> {
+    const memberships = await this.workspaces.list(request.session!.userId);
+    return memberships.map(({ role, workspace }) => ({
+      ...workspace,
+      role,
+      createdAt: workspace.createdAt.toISOString(),
+    }));
+  }
+
   @Get(":workspaceId")
   @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
   @RequireWorkspacePermission(WorkspacePermission.READ)
