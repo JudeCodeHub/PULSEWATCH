@@ -16,6 +16,7 @@ import {
   ValidateNested,
 } from "class-validator";
 import { IsMonitorUrl, IsOrderedStatusRange } from "./monitor-validation.js";
+import { IsOutboundHeaderSet } from "./header-policy.js";
 
 export class AcceptedStatusRangeDto {
   @ApiProperty({ minimum: 100, maximum: 599 })
@@ -108,6 +109,7 @@ export class CreateMonitorDto {
   })
   @IsOptional()
   @IsObject()
+  @IsOutboundHeaderSet()
   headers?: Record<string, string>;
 
   @ApiPropertyOptional({ default: true })
