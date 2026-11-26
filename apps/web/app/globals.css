@@ -369,3 +369,56 @@ h2 {
 section p {
   margin-bottom: 0;
 }
+
+.team-page {
+  display: grid;
+  gap: 1.5rem;
+}
+.team-list {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0;
+  list-style: none;
+}
+.team-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.8rem;
+  border: 1px solid #c6d6d0;
+  border-radius: 0.5rem;
+}
+.team-list li > div {
+  display: grid;
+  gap: 0.25rem;
+}
+.team-list span {
+  color: #526760;
+  text-transform: capitalize;
+}
+.team-actions {
+  display: flex !important;
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 0.5rem !important;
+}
+.team-actions select,
+.invite-form select {
+  min-height: 2.75rem;
+  padding: 0.5rem;
+  border: 1px solid #819b92;
+  border-radius: 0.5rem;
+  background: #fff;
+}
+.invite-form {
+  display: grid;
+  gap: 0.75rem;
+}
+@media (max-width: 600px) {
+  .team-list li,
+  .team-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}

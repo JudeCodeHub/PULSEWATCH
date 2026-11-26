@@ -54,6 +54,20 @@ export function hashInvitationToken(token: string): string {
 export class InvitationService {
   constructor(private readonly database: DatabaseService) {}
 
+  list(workspaceId: string, now = new Date()) {
+    return this.database.db.invitation.findMany({
+      where: { workspaceId, acceptedAt: null, expiresAt: { gt: now } },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        expiresAt: true,
+        lastSentAt: true,
+      },
+    });
+  }
+
   async create(
     workspaceId: string,
     actorId: string,
