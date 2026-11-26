@@ -100,3 +100,42 @@ export function readWebEnvironment(env: Environment) {
   if (issues.length) throw new EnvironmentValidationError(issues);
   return Object.freeze({ nodeEnv, origin: url!.origin });
 }
+
+export function readMonitorSecretEnvironment(env: Environment) {
+  const issues: string[] = [];
+  const activeValue = env.MONITOR_SECRET_ACTIVE_VERSION ?? "";
+  const activeVersion = Number(activeValue);
+  if (!/^\d+$/.test(activeValue) || activeVersion < 1) {
+    issues.push("MONITOR_SECRET_ACTIVE_VERSION must be a positive integer");
+  }
+
+  let keys: Record<string, string> = {};
+  try {
+    const parsed: unknown = JSON.parse(env.MONITOR_SECRET_KEYS ?? "");
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error();
+    }
+    keys = parsed as Record<string, string>;
+    if (
+      Object.entries(keys).length === 0 ||
+      Object.entries(keys).some(
+        ([version, key]) =>
+          !/^\d+$/.test(version) ||
+          Number(version) < 1 ||
+          typeof key !== "string" ||
+          Buffer.from(key, "base64").length !== 32,
+      )
+    ) {
+      throw new Error();
+    }
+  } catch {
+    issues.push(
+      "MONITOR_SECRET_KEYS must map key versions to 32-byte base64 keys",
+    );
+  }
+  if (activeVersion >= 1 && !(String(activeVersion) in keys)) {
+    issues.push("MONITOR_SECRET_KEYS must contain the active version");
+  }
+  if (issues.length) throw new EnvironmentValidationError(issues);
+  return Object.freeze({ activeVersion, keys: Object.freeze({ ...keys }) });
+}
