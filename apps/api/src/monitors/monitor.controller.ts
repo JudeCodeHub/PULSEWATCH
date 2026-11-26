@@ -1,12 +1,16 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
+  Headers,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   Req,
+  Res,
   UseGuards,
 } from "@nestjs/common";
 import { ApiCreatedResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
@@ -23,7 +27,11 @@ import {
 } from "../workspaces/workspace-permission.guard.js";
 // Runtime imports are required for Nest metadata.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
-import { CreateMonitorDto, MonitorListQueryDto } from "./monitor.dto.js";
+import {
+  CreateMonitorDto,
+  MonitorListQueryDto,
+  UpdateMonitorDto,
+} from "./monitor.dto.js";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { MonitorService } from "./monitor.service.js";
 
@@ -69,4 +77,39 @@ export class MonitorController {
   ) {
     return this.monitors.detail(workspaceId, monitorId);
   }
+
+  @Patch(":monitorId")
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_MONITORS)
+  async update(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("monitorId", new ParseUUIDPipe()) monitorId: string,
+    @Headers("if-match") ifMatch: string | undefined,
+    @Body() input: UpdateMonitorDto,
+    @Req() request: WorkspaceRequest,
+    @Res({ passthrough: true })
+    response: { setHeader(name: string, value: string): void },
+  ) {
+    const monitor = await this.monitors.update(
+      workspaceId,
+      monitorId,
+      request.session!.userId,
+      parseMonitorVersion(ifMatch),
+      input,
+      getOrCreateRequestId(request),
+    );
+    response.setHeader("etag", `"${monitor.version}"`);
+    return monitor;
+  }
+}
+
+export function parseMonitorVersion(ifMatch: string | undefined): number {
+  const match = /^"([1-9]\d*)"$/.exec(ifMatch ?? "");
+  if (!match) {
+    throw new BadRequestException({
+      code: "IF_MATCH_REQUIRED",
+      message: "A valid If-Match monitor version is required.",
+    });
+  }
+  return Number(match[1]);
 }
