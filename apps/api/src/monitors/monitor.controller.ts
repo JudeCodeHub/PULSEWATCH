@@ -1,9 +1,11 @@
 import {
   Body,
   Controller,
+  Get,
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   Req,
   UseGuards,
 } from "@nestjs/common";
@@ -21,7 +23,7 @@ import {
 } from "../workspaces/workspace-permission.guard.js";
 // Runtime imports are required for Nest metadata.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
-import { CreateMonitorDto } from "./monitor.dto.js";
+import { CreateMonitorDto, MonitorListQueryDto } from "./monitor.dto.js";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { MonitorService } from "./monitor.service.js";
 
@@ -46,5 +48,25 @@ export class MonitorController {
       input,
       getOrCreateRequestId(request),
     );
+  }
+
+  @Get()
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.READ)
+  list(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Query() query: MonitorListQueryDto,
+  ) {
+    return this.monitors.list(workspaceId, query);
+  }
+
+  @Get(":monitorId")
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.READ)
+  detail(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("monitorId", new ParseUUIDPipe()) monitorId: string,
+  ) {
+    return this.monitors.detail(workspaceId, monitorId);
   }
 }

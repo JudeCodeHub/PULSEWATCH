@@ -3,14 +3,15 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  NotFoundException,
 } from "@nestjs/common";
-import { WorkspaceRole } from "@pulsewatch/database";
+import { WorkspaceRole, type Prisma } from "@pulsewatch/database";
 import { appendAuditEvent } from "../audit/audit-event.js";
 // Runtime import is required for Nest dependency injection.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { DatabaseService } from "../database/database.service.js";
 import { normalizeOutboundHeaders } from "./header-policy.js";
-import type { CreateMonitorDto } from "./monitor.dto.js";
+import type { CreateMonitorDto, MonitorListQueryDto } from "./monitor.dto.js";
 import { encryptMonitorHeaders } from "./monitor-secret.js";
 
 const MONITOR_LIMIT = 50;
@@ -139,5 +140,94 @@ export class MonitorService {
       });
       return { ...monitor, hasCustomHeaders: Object.keys(headers).length > 0 };
     });
+  }
+
+  async list(workspaceId: string, query: MonitorListQueryDto) {
+    const where: Prisma.MonitorWhereInput = {
+      workspaceId,
+      deletedAt: null,
+      ...(query.search
+        ? {
+            OR: [
+              { name: { contains: query.search, mode: "insensitive" } },
+              { tags: { has: query.search } },
+            ],
+          }
+        : {}),
+      ...(query.tags?.length ? { tags: { hasEvery: query.tags } } : {}),
+      ...(query.health ? { state: { is: { health: query.health } } } : {}),
+    };
+    const direction = query.direction;
+    const orderBy: Prisma.MonitorOrderByWithRelationInput[] =
+      query.sort === "health"
+        ? [{ state: { health: direction } }, { id: direction }]
+        : [{ [query.sort]: direction }, { id: direction }];
+    const rows = await this.database.db.monitor.findMany({
+      where,
+      orderBy,
+      take: query.limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      select: {
+        id: true,
+        name: true,
+        url: true,
+        method: true,
+        intervalSeconds: true,
+        tags: true,
+        enabled: true,
+        createdAt: true,
+        updatedAt: true,
+        state: { select: { health: true, lastResultAt: true } },
+        secret: { select: { keyVersion: true } },
+      },
+    });
+    const hasMore = rows.length > query.limit;
+    const page = hasMore ? rows.slice(0, query.limit) : rows;
+    return {
+      items: page.map(({ secret, ...monitor }) => ({
+        ...monitor,
+        hasCustomHeaders: Boolean(secret),
+        headerKeyVersion: secret?.keyVersion ?? null,
+      })),
+      nextCursor: hasMore ? (page.at(-1)?.id ?? null) : null,
+    };
+  }
+
+  async detail(workspaceId: string, monitorId: string) {
+    const row = await this.database.db.monitor.findFirst({
+      where: { id: monitorId, workspaceId, deletedAt: null },
+      select: {
+        id: true,
+        workspaceId: true,
+        name: true,
+        url: true,
+        method: true,
+        intervalSeconds: true,
+        timeoutMs: true,
+        assertions: true,
+        maxLatencyMs: true,
+        failureThreshold: true,
+        recoveryThreshold: true,
+        tags: true,
+        generation: true,
+        enabled: true,
+        createdAt: true,
+        updatedAt: true,
+        state: true,
+        secret: { select: { keyVersion: true } },
+      },
+    });
+    if (!row) {
+      throw new NotFoundException({
+        code: "RESOURCE_NOT_FOUND",
+        message: "Resource not found.",
+      });
+    }
+    const { secret, ...monitor } = row;
+    return {
+      ...monitor,
+      hasCustomHeaders: Boolean(secret),
+      headerKeyVersion: secret?.keyVersion ?? null,
+    };
   }
 }
