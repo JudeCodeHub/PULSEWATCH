@@ -18,6 +18,24 @@ function validTimezone(timezone: string): boolean {
 export class WorkspaceService {
   constructor(private readonly database: DatabaseService) {}
 
+  list(userId: string) {
+    return this.database.db.membership.findMany({
+      where: { userId, workspace: { deletingAt: null } },
+      orderBy: { workspace: { name: "asc" } },
+      select: {
+        role: true,
+        workspace: {
+          select: {
+            id: true,
+            name: true,
+            timezone: true,
+            createdAt: true,
+          },
+        },
+      },
+    });
+  }
+
   async create(
     userId: string,
     name: string,

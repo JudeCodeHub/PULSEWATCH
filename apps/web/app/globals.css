@@ -163,6 +163,37 @@
   font-size: 0.75rem;
   text-transform: capitalize;
 }
+.workspace-context select {
+  max-width: 14rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid #819b92;
+  border-radius: 0.4rem;
+  background: #fff;
+  font: inherit;
+  font-weight: 700;
+}
+.workspace-onboarding {
+  display: grid;
+  gap: 1.5rem;
+}
+.workspace-list {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0;
+  list-style: none;
+}
+.workspace-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.8rem;
+  border: 1px solid #c6d6d0;
+  border-radius: 0.5rem;
+}
+.workspace-list li span {
+  color: #526760;
+  text-transform: capitalize;
+}
 .app-create {
   text-decoration: none;
 }

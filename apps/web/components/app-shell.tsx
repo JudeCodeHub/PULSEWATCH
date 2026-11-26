@@ -5,10 +5,11 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { PRODUCT_NAME } from "@pulsewatch/config";
 import { SignOutButton } from "./auth/sign-out-button";
+import { WorkspaceSwitcher } from "./workspace/workspace-switcher";
 
 export type WorkspaceRole = "OWNER" | "ADMIN" | "MEMBER" | "VIEWER";
 
-interface ActiveWorkspace {
+export interface ActiveWorkspace {
   id: string;
   name: string;
   role: WorkspaceRole;
@@ -56,9 +57,11 @@ function WorkspaceNavigation({ workspace }: { workspace: ActiveWorkspace }) {
 
 export function AppShell({
   workspace,
+  workspaces = [workspace],
   children,
 }: {
   workspace: ActiveWorkspace;
+  workspaces?: ActiveWorkspace[];
   children: ReactNode;
 }) {
   const canCreateMonitor = workspace.role !== "VIEWER";
@@ -72,10 +75,7 @@ export function AppShell({
         <Link href="/" className="app-brand">
           {PRODUCT_NAME}
         </Link>
-        <div className="workspace-context" aria-label="Active workspace">
-          <strong>{workspace.name}</strong>
-          <span>{workspace.role.toLowerCase()}</span>
-        </div>
+        <WorkspaceSwitcher active={workspace} workspaces={workspaces} />
         {canCreateMonitor && (
           <Link
             className="ui-button ui-button--primary app-create"
