@@ -2,7 +2,7 @@ import { SignInForm } from "../../components/auth/sign-in-form";
 
 function safeReturnPath(value: string | string[] | undefined): string {
   const path = Array.isArray(value) ? value[0] : value;
-  return path?.startsWith("/") && !path.startsWith("//") ? path : "/";
+  return path?.startsWith("/") && !path.startsWith("//") ? path : "/workspaces";
 }
 
 export default async function SignInPage({
