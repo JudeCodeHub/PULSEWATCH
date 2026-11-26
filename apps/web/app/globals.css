@@ -422,3 +422,14 @@ section p {
     flex-direction: column;
   }
 }
+.settings-stack {
+  display: grid;
+  gap: 1.5rem;
+}
+.settings-stack select {
+  min-height: 2.75rem;
+  padding: 0.5rem;
+  border: 1px solid #819b92;
+  border-radius: 0.5rem;
+  background: #fff;
+}
