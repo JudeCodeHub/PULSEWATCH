@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { PRODUCT_NAME } from "@pulsewatch/config";
+import { SignOutButton } from "./auth/sign-out-button";
 
 export type WorkspaceRole = "OWNER" | "ADMIN" | "MEMBER" | "VIEWER";
 
@@ -83,9 +84,13 @@ export function AppShell({
             New monitor
           </Link>
         )}
+        <SignOutButton />
         <details className="mobile-navigation">
           <summary>Menu</summary>
-          <WorkspaceNavigation workspace={workspace} />
+          <div className="mobile-navigation__panel">
+            <WorkspaceNavigation workspace={workspace} />
+            <SignOutButton />
+          </div>
         </details>
       </header>
       <aside className="app-sidebar">
