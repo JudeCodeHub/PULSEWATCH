@@ -176,3 +176,66 @@ export class MonitorListQueryDto {
   @IsUUID()
   cursor?: string;
 }
+
+export class UpdateMonitorDto {
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === "string" ? value.trim() : value,
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  name?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  @IsMonitorUrl()
+  url?: string;
+
+  @IsOptional()
+  @IsIn(["GET", "HEAD"])
+  method?: "GET" | "HEAD";
+
+  @IsOptional()
+  @IsInt()
+  @IsIn([60, 300, 900])
+  intervalSeconds?: 60 | 300 | 900;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1000)
+  @Max(15000)
+  timeoutMs?: number;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => MonitorAssertionsDto)
+  assertions?: MonitorAssertionsDto;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  maxLatencyMs?: number | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(2)
+  @Max(5)
+  failureThreshold?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(3)
+  recoveryThreshold?: number;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  tags?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  enabled?: boolean;
+}

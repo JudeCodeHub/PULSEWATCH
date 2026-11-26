@@ -173,6 +173,7 @@ model Monitor {
   failureThreshold  Int            @default(3) @map("failure_threshold")
   recoveryThreshold Int            @default(2) @map("recovery_threshold")
   tags              String[]       @default([])
+  version           Int            @default(1)
   generation        Int            @default(1)
   nextDueAt         DateTime?      @map("next_due_at") @db.Timestamptz(6)
   enabled           Boolean        @default(true)

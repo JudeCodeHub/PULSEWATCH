@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -11,10 +12,25 @@ import { appendAuditEvent } from "../audit/audit-event.js";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { DatabaseService } from "../database/database.service.js";
 import { normalizeOutboundHeaders } from "./header-policy.js";
-import type { CreateMonitorDto, MonitorListQueryDto } from "./monitor.dto.js";
+import type {
+  CreateMonitorDto,
+  MonitorListQueryDto,
+  UpdateMonitorDto,
+} from "./monitor.dto.js";
 import { encryptMonitorHeaders } from "./monitor-secret.js";
 
 const MONITOR_LIMIT = 50;
+const EXECUTION_FIELDS = new Set([
+  "url",
+  "method",
+  "intervalSeconds",
+  "timeoutMs",
+  "assertions",
+  "maxLatencyMs",
+  "failureThreshold",
+  "recoveryThreshold",
+  "enabled",
+]);
 
 @Injectable()
 export class MonitorService {
@@ -98,6 +114,7 @@ export class MonitorService {
           failureThreshold: true,
           recoveryThreshold: true,
           tags: true,
+          version: true,
           enabled: true,
           createdAt: true,
         },
@@ -209,6 +226,7 @@ export class MonitorService {
         failureThreshold: true,
         recoveryThreshold: true,
         tags: true,
+        version: true,
         generation: true,
         enabled: true,
         createdAt: true,
@@ -230,4 +248,138 @@ export class MonitorService {
       headerKeyVersion: secret?.keyVersion ?? null,
     };
   }
+
+  async update(
+    workspaceId: string,
+    monitorId: string,
+    actorId: string,
+    expectedVersion: number,
+    input: UpdateMonitorDto,
+    requestId: string,
+    now = new Date(),
+  ) {
+    const changedFields = Object.entries(input)
+      .filter(([, value]) => value !== undefined)
+      .map(([field]) => field);
+    if (changedFields.length === 0) {
+      throw new BadRequestException({
+        code: "EMPTY_MONITOR_UPDATE",
+        message: "At least one monitor field is required.",
+      });
+    }
+    const executionChanged = changedFields.some((field) =>
+      EXECUTION_FIELDS.has(field),
+    );
+
+    return this.database.db.$transaction(async (transaction) => {
+      const current = await transaction.monitor.findFirst({
+        where: { id: monitorId, workspaceId, deletedAt: null },
+        select: { version: true, enabled: true },
+      });
+      if (!current) {
+        throw new NotFoundException({
+          code: "RESOURCE_NOT_FOUND",
+          message: "Resource not found.",
+        });
+      }
+      if (current.version !== expectedVersion) throw versionConflict();
+
+      const effectiveEnabled = input.enabled ?? current.enabled;
+      const updated = await transaction.monitor.updateMany({
+        where: {
+          id: monitorId,
+          workspaceId,
+          deletedAt: null,
+          version: expectedVersion,
+        },
+        data: {
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.url !== undefined ? { url: input.url } : {}),
+          ...(input.method !== undefined ? { method: input.method } : {}),
+          ...(input.intervalSeconds !== undefined
+            ? { intervalSeconds: input.intervalSeconds }
+            : {}),
+          ...(input.timeoutMs !== undefined
+            ? { timeoutMs: input.timeoutMs }
+            : {}),
+          ...(input.assertions !== undefined
+            ? {
+                assertions: {
+                  acceptedStatusRanges:
+                    input.assertions.acceptedStatusRanges.map(
+                      ({ from, to }) => ({
+                        from,
+                        to,
+                      }),
+                    ),
+                },
+              }
+            : {}),
+          ...(input.maxLatencyMs !== undefined
+            ? { maxLatencyMs: input.maxLatencyMs }
+            : {}),
+          ...(input.failureThreshold !== undefined
+            ? { failureThreshold: input.failureThreshold }
+            : {}),
+          ...(input.recoveryThreshold !== undefined
+            ? { recoveryThreshold: input.recoveryThreshold }
+            : {}),
+          ...(input.tags !== undefined ? { tags: input.tags } : {}),
+          ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
+          version: { increment: 1 },
+          ...(executionChanged
+            ? {
+                generation: { increment: 1 },
+                nextDueAt: effectiveEnabled ? now : null,
+              }
+            : {}),
+        },
+      });
+      if (updated.count !== 1) throw versionConflict();
+      if (executionChanged) {
+        await transaction.monitorState.update({
+          where: { monitorId },
+          data: { failureStreak: 0, recoveryStreak: 0 },
+        });
+      }
+      await appendAuditEvent(transaction, {
+        workspaceId,
+        actorId,
+        action: "monitor.updated",
+        resourceType: "monitor",
+        resourceId: monitorId,
+        changedFields,
+        requestId,
+      });
+      return transaction.monitor.findUniqueOrThrow({
+        where: { id: monitorId },
+        select: {
+          id: true,
+          workspaceId: true,
+          name: true,
+          url: true,
+          method: true,
+          intervalSeconds: true,
+          timeoutMs: true,
+          assertions: true,
+          maxLatencyMs: true,
+          failureThreshold: true,
+          recoveryThreshold: true,
+          tags: true,
+          version: true,
+          generation: true,
+          enabled: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      });
+    });
+  }
+}
+
+function versionConflict(): ConflictException {
+  return new ConflictException({
+    code: "MONITOR_VERSION_CONFLICT",
+    message: "Monitor configuration changed. Refresh and try again.",
+  });
 }
