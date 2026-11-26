@@ -9,6 +9,7 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   MaxLength,
   Min,
@@ -115,4 +116,63 @@ export class CreateMonitorDto {
   @ApiPropertyOptional({ default: true })
   @IsBoolean()
   enabled = true;
+}
+
+const MONITOR_HEALTH_VALUES = [
+  "PENDING",
+  "HEALTHY",
+  "SUSPECTED_FAILURE",
+  "DOWN",
+  "RECOVERING",
+  "UNKNOWN",
+  "PAUSED",
+] as const;
+
+export class MonitorListQueryDto {
+  @ApiPropertyOptional({ maxLength: 100 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  search?: string;
+
+  @ApiPropertyOptional({ type: [String], description: "Comma-separated tags" })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === "string"
+      ? value
+          .split(",")
+          .map((tag) => tag.trim())
+          .filter(Boolean)
+      : value,
+  )
+  @IsArray()
+  @IsString({ each: true })
+  tags?: string[];
+
+  @ApiPropertyOptional({ enum: MONITOR_HEALTH_VALUES })
+  @IsOptional()
+  @IsIn(MONITOR_HEALTH_VALUES)
+  health?: (typeof MONITOR_HEALTH_VALUES)[number];
+
+  @ApiPropertyOptional({ enum: ["name", "createdAt", "updatedAt", "health"] })
+  @IsIn(["name", "createdAt", "updatedAt", "health"])
+  sort: "name" | "createdAt" | "updatedAt" | "health" = "name";
+
+  @ApiPropertyOptional({ enum: ["asc", "desc"], default: "asc" })
+  @IsIn(["asc", "desc"])
+  direction: "asc" | "desc" = "asc";
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 25 })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === "string" ? Number(value) : value,
+  )
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit = 25;
+
+  @ApiPropertyOptional({ format: "uuid" })
+  @IsOptional()
+  @IsUUID()
+  cursor?: string;
 }
