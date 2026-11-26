@@ -29,6 +29,7 @@ const EXECUTION_FIELDS = new Set([
   "maxLatencyMs",
   "failureThreshold",
   "recoveryThreshold",
+  "headers",
   "enabled",
 ]);
 
@@ -270,6 +271,10 @@ export class MonitorService {
     const executionChanged = changedFields.some((field) =>
       EXECUTION_FIELDS.has(field),
     );
+    const replacementHeaders =
+      input.headers && Object.keys(input.headers).length > 0
+        ? normalizeOutboundHeaders(input.headers)
+        : undefined;
 
     return this.database.db.$transaction(async (transaction) => {
       const current = await transaction.monitor.findFirst({
@@ -341,6 +346,28 @@ export class MonitorService {
           where: { monitorId },
           data: { failureStreak: 0, recoveryStreak: 0 },
         });
+      }
+      if (input.headers !== undefined) {
+        if (replacementHeaders) {
+          const encrypted = encryptMonitorHeaders(
+            replacementHeaders,
+            `${workspaceId}:${monitorId}`,
+          );
+          await transaction.monitorSecret.upsert({
+            where: { monitorId },
+            create: {
+              monitorId,
+              encryptedHeaders: new Uint8Array(encrypted.ciphertext),
+              keyVersion: encrypted.keyVersion,
+            },
+            update: {
+              encryptedHeaders: new Uint8Array(encrypted.ciphertext),
+              keyVersion: encrypted.keyVersion,
+            },
+          });
+        } else {
+          await transaction.monitorSecret.deleteMany({ where: { monitorId } });
+        }
       }
       await appendAuditEvent(transaction, {
         workspaceId,
