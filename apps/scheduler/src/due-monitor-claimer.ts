@@ -9,6 +9,7 @@ export interface DueMonitor {
   workspaceId: string;
   generation: number;
   nextDueAt: Date;
+  claimedAt: Date;
   intervalSeconds: number;
 }
 
@@ -18,6 +19,7 @@ export interface PlannedRun {
   monitorId: string;
   generation: number;
   scheduledAt: Date;
+  state: "PLANNED" | "EXPIRED";
 }
 
 function validateBatchSize(batchSize: number): void {
@@ -36,6 +38,7 @@ async function selectDueMonitors(
       m.workspace_id AS "workspaceId",
       m.generation,
       m.next_due_at AS "nextDueAt",
+      CURRENT_TIMESTAMP AS "claimedAt",
       m.interval_seconds AS "intervalSeconds"
     FROM monitors AS m
     INNER JOIN workspaces AS w ON w.id = m.workspace_id
@@ -69,12 +72,24 @@ export async function planDueRuns(
     const monitors = await selectDueMonitors(transaction, batchSize);
     const planned: PlannedRun[] = [];
     for (const monitor of monitors) {
+      const intervalMs = monitor.intervalSeconds * 1_000;
+      const latenessMs = Math.max(
+        0,
+        monitor.claimedAt.getTime() - monitor.nextDueAt.getTime(),
+      );
+      const expired = latenessMs > intervalMs;
+      const cadenceSteps = expired
+        ? Math.floor(latenessMs / intervalMs) + 1
+        : 1;
       const run = await transaction.checkRun.create({
         data: {
           workspaceId: monitor.workspaceId,
           monitorId: monitor.id,
           generation: monitor.generation,
           scheduledAt: monitor.nextDueAt,
+          ...(expired
+            ? { state: "EXPIRED" as const, completedAt: monitor.claimedAt }
+            : {}),
         },
         select: {
           id: true,
@@ -82,6 +97,7 @@ export async function planDueRuns(
           monitorId: true,
           generation: true,
           scheduledAt: true,
+          state: true,
         },
       });
       const advanced = await transaction.monitor.updateMany({
@@ -95,27 +111,56 @@ export async function planDueRuns(
         },
         data: {
           nextDueAt: new Date(
-            monitor.nextDueAt.getTime() + monitor.intervalSeconds * 1_000,
+            monitor.nextDueAt.getTime() + cadenceSteps * intervalMs,
           ),
         },
       });
       if (advanced.count !== 1) {
         throw new Error("Due monitor changed while planning its run.");
       }
-      await transaction.outboxEvent.create({
-        data: {
-          kind: "check-run.dispatch",
-          aggregateId: run.id,
-          payload: {
+      if (expired) {
+        await transaction.checkResult.create({
+          data: {
             runId: run.id,
             workspaceId: run.workspaceId,
             monitorId: run.monitorId,
-            generation: run.generation,
-            scheduledAt: run.scheduledAt.toISOString(),
+            scheduledAt: run.scheduledAt,
+            startedAt: monitor.claimedAt,
+            completedAt: monitor.claimedAt,
+            outcome: "UNKNOWN",
+            region: "scheduler",
+            safeErrorCode: "RUN_EXPIRED",
           },
-        },
+        });
+        await transaction.monitorState.update({
+          where: { monitorId: monitor.id },
+          data: {
+            health: "UNKNOWN",
+            lastScheduledAt: monitor.nextDueAt,
+            lastResultAt: monitor.claimedAt,
+            failureStreak: 0,
+            recoveryStreak: 0,
+          },
+        });
+      } else {
+        await transaction.outboxEvent.create({
+          data: {
+            kind: "check-run.dispatch",
+            aggregateId: run.id,
+            payload: {
+              runId: run.id,
+              workspaceId: run.workspaceId,
+              monitorId: run.monitorId,
+              generation: run.generation,
+              scheduledAt: run.scheduledAt.toISOString(),
+            },
+          },
+        });
+      }
+      planned.push({
+        ...run,
+        state: expired ? "EXPIRED" : "PLANNED",
       });
-      planned.push(run);
     }
     return planned;
   });
