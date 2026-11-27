@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyPreIncidentResult } from "../dist/incident-opening.js";
+import { applyEndpointResult } from "../dist/incident-opening.js";
 
 const run = {
   workspaceId: "22222222-2222-4222-8222-222222222222",
@@ -21,6 +21,7 @@ test("the threshold failure opens one incident under the state lock", async () =
         recoveryStreak: 0,
         activeIncidentId: null,
         failureThreshold: 3,
+        recoveryThreshold: 2,
       },
     ],
     checkResult: {
@@ -42,7 +43,7 @@ test("the threshold failure opens one incident under the state lock", async () =
   };
 
   assert.equal(
-    await applyPreIncidentResult(transaction, run, {
+    await applyEndpointResult(transaction, run, {
       outcome: "FAILURE",
       failureCategory: "ENDPOINT",
       completedAt,
@@ -62,28 +63,36 @@ test("the threshold failure opens one incident under the state lock", async () =
   );
 });
 
-test("a locked state with an active incident cannot open another", async () => {
-  let incidents = 0;
+test("the confirming success resolves the active incident", async () => {
+  const writes = { incident: null, state: null };
   const transaction = {
     $queryRaw: async () => [
       {
-        health: "DOWN",
-        lastObservedHealth: "DOWN",
-        failureStreak: 3,
-        recoveryStreak: 0,
+        health: "RECOVERING",
+        lastObservedHealth: "RECOVERING",
+        failureStreak: 0,
+        recoveryStreak: 1,
         activeIncidentId: "44444444-4444-4444-8444-444444444444",
         failureThreshold: 3,
+        recoveryThreshold: 2,
       },
     ],
-    incident: { create: async () => void (incidents += 1) },
+    incident: {
+      update: async (input) => void (writes.incident = input),
+    },
+    monitorState: {
+      update: async (input) => void (writes.state = input),
+    },
   };
   assert.equal(
-    await applyPreIncidentResult(transaction, run, {
-      outcome: "FAILURE",
-      failureCategory: "ENDPOINT",
+    await applyEndpointResult(transaction, run, {
+      outcome: "SUCCESS",
+      failureCategory: null,
       completedAt,
     }),
-    false,
+    true,
   );
-  assert.equal(incidents, 0);
+  assert.equal(writes.incident.data.resolvedAt, completedAt);
+  assert.equal(writes.state.data.health, "HEALTHY");
+  assert.equal(writes.state.data.activeIncidentId, null);
 });

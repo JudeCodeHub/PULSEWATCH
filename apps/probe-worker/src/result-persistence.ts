@@ -1,7 +1,7 @@
 import type { DatabaseClient } from "@pulsewatch/database";
 import type { QueuedProbeResult } from "./queued-probe.js";
 import { withCurrentRunLease } from "./run-lease.js";
-import { applyPreIncidentResult } from "./incident-opening.js";
+import { applyEndpointResult } from "./incident-opening.js";
 
 const outcomes = new Set(["SUCCESS", "FAILURE", "SYSTEM_ERROR"]);
 const failureCategories = new Set([
@@ -88,7 +88,7 @@ export async function persistQueuedProbeResult(
     });
     if (completed.count !== 1) throw new Error("STALE_RUN_LEASE");
 
-    await applyPreIncidentResult(transaction, run, result.observation);
+    await applyEndpointResult(transaction, run, result.observation);
 
     await transaction.monitorState.updateMany({
       where: {
