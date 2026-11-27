@@ -23,10 +23,12 @@ async function bootstrap() {
     createDatabase: createDatabaseClient,
     signals: process,
     log: (message) => console.info(message),
-    poll: (database, signal) =>
+    poll: (database, signal, settings) =>
       pollDueMonitors({
         signal,
-        claim: () => planDueRuns(database),
+        concurrency: settings.concurrency,
+        claim: () =>
+          planDueRuns(database, settings.batchSize, settings.maxPerWorkspace),
       }),
   });
 }

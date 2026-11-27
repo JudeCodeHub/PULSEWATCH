@@ -3,6 +3,7 @@ import type { DatabaseClient } from "@pulsewatch/database";
 
 export const SCHEDULER_POLL_INTERVAL_MS = 2_000;
 export const DEFAULT_CLAIM_BATCH_SIZE = 100;
+export const DEFAULT_MAX_PER_WORKSPACE = 10;
 
 export interface DueMonitor {
   id: string;
@@ -28,11 +29,39 @@ function validateBatchSize(batchSize: number): void {
   }
 }
 
+function validateWorkspaceLimit(maxPerWorkspace: number, batchSize: number) {
+  if (
+    !Number.isInteger(maxPerWorkspace) ||
+    maxPerWorkspace < 1 ||
+    maxPerWorkspace > 100 ||
+    maxPerWorkspace > batchSize
+  ) {
+    throw new RangeError(
+      "Per-workspace claim limit must be between 1 and the batch size.",
+    );
+  }
+}
+
 async function selectDueMonitors(
   transaction: Parameters<Parameters<DatabaseClient["$transaction"]>[0]>[0],
   batchSize: number,
+  maxPerWorkspace: number,
 ) {
   return transaction.$queryRaw<DueMonitor[]>`
+    WITH ranked_due AS (
+      SELECT candidate.id,
+        ROW_NUMBER() OVER (
+          PARTITION BY candidate.workspace_id
+          ORDER BY candidate.next_due_at ASC, candidate.id ASC
+        ) AS workspace_rank
+      FROM monitors AS candidate
+      INNER JOIN workspaces AS candidate_workspace ON candidate_workspace.id = candidate.workspace_id
+      WHERE candidate.enabled = TRUE
+        AND candidate.deleted_at IS NULL
+        AND candidate_workspace.deleting_at IS NULL
+        AND candidate.next_due_at IS NOT NULL
+        AND candidate.next_due_at <= CURRENT_TIMESTAMP
+    )
     SELECT
       m.id,
       m.workspace_id AS "workspaceId",
@@ -41,8 +70,10 @@ async function selectDueMonitors(
       CURRENT_TIMESTAMP AS "claimedAt",
       m.interval_seconds AS "intervalSeconds"
     FROM monitors AS m
+    INNER JOIN ranked_due AS ranked ON ranked.id = m.id
     INNER JOIN workspaces AS w ON w.id = m.workspace_id
-    WHERE m.enabled = TRUE
+    WHERE ranked.workspace_rank <= ${maxPerWorkspace}
+      AND m.enabled = TRUE
       AND m.deleted_at IS NULL
       AND w.deleting_at IS NULL
       AND m.next_due_at IS NOT NULL
@@ -56,20 +87,28 @@ async function selectDueMonitors(
 export async function claimDueMonitors(
   database: Pick<DatabaseClient, "$transaction">,
   batchSize = DEFAULT_CLAIM_BATCH_SIZE,
+  maxPerWorkspace = Math.min(DEFAULT_MAX_PER_WORKSPACE, batchSize),
 ): Promise<readonly DueMonitor[]> {
   validateBatchSize(batchSize);
+  validateWorkspaceLimit(maxPerWorkspace, batchSize);
   return database.$transaction((transaction) =>
-    selectDueMonitors(transaction, batchSize),
+    selectDueMonitors(transaction, batchSize, maxPerWorkspace),
   );
 }
 
 export async function planDueRuns(
   database: Pick<DatabaseClient, "$transaction">,
   batchSize = DEFAULT_CLAIM_BATCH_SIZE,
+  maxPerWorkspace = Math.min(DEFAULT_MAX_PER_WORKSPACE, batchSize),
 ): Promise<readonly PlannedRun[]> {
   validateBatchSize(batchSize);
+  validateWorkspaceLimit(maxPerWorkspace, batchSize);
   return database.$transaction(async (transaction) => {
-    const monitors = await selectDueMonitors(transaction, batchSize);
+    const monitors = await selectDueMonitors(
+      transaction,
+      batchSize,
+      maxPerWorkspace,
+    );
     const planned: PlannedRun[] = [];
     for (const monitor of monitors) {
       const intervalMs = monitor.intervalSeconds * 1_000;
@@ -170,6 +209,7 @@ export interface PollDueMonitorOptions {
   signal: AbortSignal;
   claim(): Promise<unknown>;
   sleep?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
+  concurrency?: number;
 }
 
 export async function pollDueMonitors(
@@ -179,8 +219,14 @@ export async function pollDueMonitors(
     options.sleep ??
     ((milliseconds, signal) =>
       wait(milliseconds, undefined, { signal }).then(() => undefined));
+  const concurrency = options.concurrency ?? 1;
+  if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 16) {
+    throw new RangeError("Scheduler concurrency must be between 1 and 16.");
+  }
   while (!options.signal.aborted) {
-    await options.claim();
+    await Promise.all(
+      Array.from({ length: concurrency }, () => options.claim()),
+    );
     try {
       await sleep(SCHEDULER_POLL_INTERVAL_MS, options.signal);
     } catch (error) {

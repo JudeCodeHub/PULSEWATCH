@@ -1,5 +1,9 @@
 import { readApiEnvironment } from "@pulsewatch/config/server";
 import type { DatabaseClient } from "@pulsewatch/database";
+import {
+  readSchedulerSettings,
+  type SchedulerSettings,
+} from "./scheduler-settings.js";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -18,7 +22,11 @@ export interface SchedulerProcessOptions {
   createDatabase(connectionString: string): SchedulerDatabase;
   signals?: SchedulerSignalSource;
   log?: (message: string) => void;
-  poll?: (database: SchedulerDatabase, signal: AbortSignal) => Promise<void>;
+  poll?: (
+    database: SchedulerDatabase,
+    signal: AbortSignal,
+    settings: SchedulerSettings,
+  ) => Promise<void>;
 }
 
 function waitForShutdown(signals: SchedulerSignalSource) {
@@ -43,6 +51,7 @@ function waitForShutdown(signals: SchedulerSignalSource) {
 
 export async function runScheduler(options: SchedulerProcessOptions) {
   const config = readApiEnvironment(options.environment);
+  const settings = readSchedulerSettings(options.environment);
   const database = options.createDatabase(config.databaseUrl);
   await database.$connect();
   options.log?.("PulseWatch scheduler started.");
@@ -52,7 +61,7 @@ export async function runScheduler(options: SchedulerProcessOptions) {
     if (!options.poll) {
       await shutdown.promise;
     } else {
-      const polling = options.poll(database, controller.signal);
+      const polling = options.poll(database, controller.signal, settings);
       const stoppedBy = await Promise.race([
         shutdown.promise.then(() => "signal" as const),
         polling.then(() => "poller" as const),

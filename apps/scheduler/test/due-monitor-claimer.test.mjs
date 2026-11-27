@@ -26,7 +26,9 @@ test("due monitor claim is transactional, locked, and excludes inactive resource
 
   assert.equal(await claimDueMonitors(database, 25), rows);
   assert.equal(transactions, 1);
-  assert.deepEqual(values, [25]);
+  assert.deepEqual(values, [10, 25]);
+  assert.match(sql, /PARTITION BY candidate\.workspace_id/u);
+  assert.match(sql, /ranked\.workspace_rank <=/u);
   assert.match(sql, /FOR UPDATE OF m SKIP LOCKED/u);
   assert.match(sql, /m\.enabled = TRUE/u);
   assert.match(sql, /m\.deleted_at IS NULL/u);
