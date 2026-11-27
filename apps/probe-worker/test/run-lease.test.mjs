@@ -13,16 +13,25 @@ test("lease acquisition increments fencing and exceeds request deadline", async 
   const current = {
     workspaceId: "workspace-id",
     monitorId: "monitor-id",
+    generation: 1,
     scheduledAt: now,
     state: "PLANNED",
     leaseUntil: null,
     fencingToken: 4n,
     attemptCount: 1,
     startedAt: null,
-    monitor: { timeoutMs: 15_000 },
   };
   const transaction = {
     $executeRaw: async () => undefined,
+    $queryRaw: async () => [
+      {
+        generation: 1,
+        enabled: true,
+        deletedAt: null,
+        timeoutMs: 15_000,
+        workspaceDeletingAt: null,
+      },
+    ],
     checkRun: {
       findFirst: async ({ where }) =>
         typeof where.id === "object" ? null : current,
@@ -52,16 +61,25 @@ test("a competing lease acquisition returns no authority", async () => {
   const current = {
     workspaceId: "workspace-id",
     monitorId: "monitor-id",
+    generation: 1,
     scheduledAt: new Date(0),
     state: "RUNNING",
     leaseUntil: new Date(0),
     fencingToken: 2n,
     attemptCount: 1,
     startedAt: new Date(0),
-    monitor: { timeoutMs: 1_000 },
   };
   const transaction = {
     $executeRaw: async () => undefined,
+    $queryRaw: async () => [
+      {
+        generation: 1,
+        enabled: true,
+        deletedAt: null,
+        timeoutMs: 1_000,
+        workspaceDeletingAt: null,
+      },
+    ],
     checkRun: {
       findFirst: async ({ where }) => (where.id?.not ? null : current),
       updateMany: async () => ({ count: 0 }),
@@ -82,16 +100,25 @@ test("an active monitor lease turns a competing slot into skipped unknown", asyn
   const current = {
     workspaceId: "workspace-id",
     monitorId: "monitor-id",
+    generation: 1,
     scheduledAt: new Date("2026-11-26T23:59:00.000Z"),
     state: "DISPATCHED",
     leaseUntil: null,
     fencingToken: 0n,
     attemptCount: 0,
     startedAt: null,
-    monitor: { timeoutMs: 10_000 },
   };
   const transaction = {
     $executeRaw: async () => void (writes.locked = true),
+    $queryRaw: async () => [
+      {
+        generation: 1,
+        enabled: true,
+        deletedAt: null,
+        timeoutMs: 10_000,
+        workspaceDeletingAt: null,
+      },
+    ],
     checkRun: {
       findFirst: async ({ where }) =>
         where.id?.not ? { id: "active-run" } : current,
@@ -119,6 +146,57 @@ test("an active monitor lease turns a competing slot into skipped unknown", asyn
   assert.equal(writes.result.outcome, "SKIPPED");
   assert.equal(writes.result.safeErrorCode, "OVERLAPPING_RUN");
   assert.equal(writes.state.health, "UNKNOWN");
+});
+
+test("stale generation is skipped without changing current monitor health", async () => {
+  const now = new Date("2026-11-27T00:00:00.000Z");
+  const writes = {};
+  const transaction = {
+    $executeRaw: async () => undefined,
+    $queryRaw: async () => [
+      {
+        generation: 3,
+        enabled: true,
+        deletedAt: null,
+        timeoutMs: 10_000,
+        workspaceDeletingAt: null,
+      },
+    ],
+    checkRun: {
+      findFirst: async () => ({
+        workspaceId: "workspace-id",
+        monitorId: "monitor-id",
+        generation: 2,
+        scheduledAt: new Date("2026-11-26T23:59:00.000Z"),
+        state: "DISPATCHED",
+        leaseUntil: null,
+        fencingToken: 0n,
+        attemptCount: 0,
+        startedAt: null,
+      }),
+      updateMany: async ({ data }) => {
+        writes.run = data;
+        return { count: 1 };
+      },
+    },
+    checkResult: {
+      create: async ({ data }) => void (writes.result = data),
+    },
+    monitorState: {
+      update: async () => assert.fail("stale run changed current health"),
+    },
+  };
+
+  assert.equal(
+    await acquireRunLease(
+      { $transaction: async (work) => work(transaction) },
+      "11111111-1111-4111-8111-111111111111",
+      now,
+    ),
+    null,
+  );
+  assert.equal(writes.run.state, "SKIPPED");
+  assert.equal(writes.result.safeErrorCode, "STALE_GENERATION");
 });
 
 test("only a current fenced lease holder may execute commit work", async () => {

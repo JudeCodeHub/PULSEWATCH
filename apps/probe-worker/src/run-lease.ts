@@ -33,17 +33,77 @@ export async function acquireRunLease(
       select: {
         workspaceId: true,
         monitorId: true,
+        generation: true,
         scheduledAt: true,
         state: true,
         leaseUntil: true,
         fencingToken: true,
         attemptCount: true,
         startedAt: true,
-        monitor: { select: { timeoutMs: true } },
       },
     });
     if (!current) return null;
     await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${current.monitorId}, 0))`;
+    const configurations = await transaction.$queryRaw<
+      Array<{
+        generation: number;
+        enabled: boolean;
+        deletedAt: Date | null;
+        timeoutMs: number;
+        workspaceDeletingAt: Date | null;
+      }>
+    >`
+      SELECT
+        m.generation,
+        m.enabled,
+        m.deleted_at AS "deletedAt",
+        m.timeout_ms AS "timeoutMs",
+        w.deleting_at AS "workspaceDeletingAt"
+      FROM monitors AS m
+      INNER JOIN workspaces AS w ON w.id = m.workspace_id
+      WHERE m.id = ${current.monitorId}::uuid
+        AND m.workspace_id = ${current.workspaceId}::uuid
+      FOR SHARE OF m, w
+    `;
+    const configuration = configurations[0];
+    const invalidCode = !configuration
+      ? "MONITOR_UNAVAILABLE"
+      : configuration.workspaceDeletingAt
+        ? "WORKSPACE_DELETING"
+        : configuration.deletedAt
+          ? "MONITOR_DELETED"
+          : !configuration.enabled
+            ? "MONITOR_PAUSED"
+            : configuration.generation !== current.generation
+              ? "STALE_GENERATION"
+              : null;
+    if (invalidCode) {
+      const skipped = await transaction.checkRun.updateMany({
+        where: {
+          id: runId,
+          state: current.state,
+          fencingToken: current.fencingToken,
+          completedAt: null,
+        },
+        data: { state: "SKIPPED", completedAt: now, leaseUntil: null },
+      });
+      if (skipped.count !== 1) return null;
+      await transaction.checkResult.create({
+        data: {
+          runId,
+          workspaceId: current.workspaceId,
+          monitorId: current.monitorId,
+          scheduledAt: current.scheduledAt,
+          startedAt: now,
+          completedAt: now,
+          outcome: "SKIPPED",
+          region: "probe-worker",
+          safeErrorCode: invalidCode,
+        },
+      });
+      return null;
+    }
+    if (!configuration) throw new Error("Monitor configuration unavailable.");
     const overlapping = await transaction.checkRun.findFirst({
       where: {
         id: { not: runId },
@@ -95,7 +155,7 @@ export async function acquireRunLease(
       return null;
     }
     const leaseUntil = new Date(
-      now.getTime() + current.monitor.timeoutMs + RUN_LEASE_SAFETY_MARGIN_MS,
+      now.getTime() + configuration.timeoutMs + RUN_LEASE_SAFETY_MARGIN_MS,
     );
     const acquired = await transaction.checkRun.updateMany({
       where: {
@@ -118,7 +178,7 @@ export async function acquireRunLease(
       runId,
       fencingToken: current.fencingToken + 1n,
       leaseUntil,
-      timeoutMs: current.monitor.timeoutMs,
+      timeoutMs: configuration.timeoutMs,
       attemptCount: current.attemptCount + 1,
     };
   });
