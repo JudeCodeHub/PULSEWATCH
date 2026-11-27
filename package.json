@@ -24,7 +24,9 @@
     "dev:api": "pnpm --filter @pulsewatch/api dev",
     "build:api": "pnpm --filter @pulsewatch/api build",
     "benchmark:password": "pnpm --filter @pulsewatch/api benchmark:password",
-    "start:api": "pnpm --filter @pulsewatch/api start"
+    "start:api": "pnpm --filter @pulsewatch/api start",
+    "build:scheduler": "pnpm --filter @pulsewatch/scheduler build",
+    "start:scheduler": "pnpm --filter @pulsewatch/scheduler start"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

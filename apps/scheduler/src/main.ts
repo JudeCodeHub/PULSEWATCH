@@ -1,0 +1,35 @@
+import { loadEnvFile } from "node:process";
+import { EnvironmentValidationError } from "@pulsewatch/config/server";
+import { createDatabaseClient } from "@pulsewatch/database";
+import { runScheduler } from "./scheduler-process.js";
+
+async function bootstrap() {
+  try {
+    loadEnvFile(new URL("../.env", import.meta.url));
+  } catch (error: unknown) {
+    if (!(
+      error instanceof Error &&
+      "code" in error &&
+      error.code === "ENOENT"
+    )) {
+      throw new Error("Unable to load scheduler environment file.", {
+        cause: error,
+      });
+    }
+  }
+  await runScheduler({
+    environment: process.env,
+    createDatabase: createDatabaseClient,
+    signals: process,
+    log: (message) => console.info(message),
+  });
+}
+
+bootstrap().catch((error: unknown) => {
+  console.error(
+    error instanceof EnvironmentValidationError
+      ? error.message
+      : "Scheduler startup failed. Check service configuration and availability.",
+  );
+  process.exitCode = 1;
+});
