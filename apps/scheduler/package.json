@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@pulsewatch/config": "workspace:*",
+    "@pulsewatch/contracts": "workspace:*",
     "@pulsewatch/database": "workspace:*",
     "bullmq": "6.7.10"
   },
