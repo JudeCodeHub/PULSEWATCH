@@ -37,6 +37,54 @@ interface LockedState {
   recoveryThreshold: number;
 }
 
+async function appendIncidentEvent(
+  transaction: Transaction,
+  incidentId: string,
+  type: "OPENED" | "RECOVERY_STARTED" | "RESOLVED",
+  createdAt: Date,
+) {
+  const latest = await transaction.incidentEvent.findFirst({
+    where: { incidentId },
+    orderBy: { sequence: "desc" },
+    select: { sequence: true },
+  });
+  return transaction.incidentEvent.create({
+    data: {
+      incidentId,
+      type,
+      sequence: (latest?.sequence ?? 0) + 1,
+      createdAt,
+    },
+    select: { id: true, sequence: true },
+  });
+}
+
+async function writeNotificationIntent(
+  transaction: Transaction,
+  run: RunIdentity,
+  incidentId: string,
+  event: { id: string; sequence: number },
+  type: "OPENED" | "RESOLVED",
+  occurredAt: Date,
+) {
+  await transaction.outboxEvent.create({
+    data: {
+      kind: `incident.notification.${type.toLowerCase()}`,
+      aggregateId: incidentId,
+      payload: {
+        incidentId,
+        incidentEventId: event.id,
+        workspaceId: run.workspaceId,
+        monitorId: run.monitorId,
+        transitionSequence: event.sequence,
+        eventType: type,
+        occurredAt: occurredAt.toISOString(),
+        payloadVersion: 1,
+      },
+    },
+  });
+}
+
 export async function applyEndpointResult(
   transaction: Transaction,
   run: RunIdentity,
@@ -116,6 +164,30 @@ export async function applyEndpointResult(
               ? { recoveryStartedAt: observation.completedAt }
               : {},
     });
+    if (endpointOutcome === "SUCCESS" && current.recoveryStreak === 0) {
+      await appendIncidentEvent(
+        transaction,
+        current.activeIncidentId,
+        "RECOVERY_STARTED",
+        observation.completedAt,
+      );
+    }
+    if (next.shouldResolveIncident) {
+      const event = await appendIncidentEvent(
+        transaction,
+        current.activeIncidentId,
+        "RESOLVED",
+        observation.completedAt,
+      );
+      await writeNotificationIntent(
+        transaction,
+        run,
+        current.activeIncidentId,
+        event,
+        "RESOLVED",
+        observation.completedAt,
+      );
+    }
     await transaction.monitorState.update({
       where: { monitorId: run.monitorId },
       data: {
@@ -165,6 +237,20 @@ export async function applyEndpointResult(
       },
       select: { id: true },
     });
+    const event = await appendIncidentEvent(
+      transaction,
+      incident.id,
+      "OPENED",
+      observation.completedAt,
+    );
+    await writeNotificationIntent(
+      transaction,
+      run,
+      incident.id,
+      event,
+      "OPENED",
+      observation.completedAt,
+    );
     activeIncidentId = incident.id;
     health = "DOWN";
     lastObservedHealth = "DOWN";
