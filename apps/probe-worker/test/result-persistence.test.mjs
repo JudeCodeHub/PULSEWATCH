@@ -24,14 +24,15 @@ function probeResult(overrides = {}) {
   };
 }
 
-function database(insertCount = 1) {
-  const writes = { result: null, completion: null };
+function database(insertCount = 1, stateUpdateCount = 1) {
+  const writes = { result: null, completion: null, state: null };
   const transaction = {
     $queryRaw: async () => [{ id: runId }],
     checkRun: {
       findUniqueOrThrow: async () => ({
         workspaceId: "22222222-2222-4222-8222-222222222222",
         monitorId: "33333333-3333-4333-8333-333333333333",
+        generation: 7,
         scheduledAt: new Date("2026-01-01T00:00:00.000Z"),
       }),
       updateMany: async (input) => {
@@ -43,6 +44,12 @@ function database(insertCount = 1) {
       createMany: async (input) => {
         writes.result = input;
         return { count: insertCount };
+      },
+    },
+    monitorState: {
+      updateMany: async (input) => {
+        writes.state = input;
+        return { count: stateUpdateCount };
       },
     },
   };
@@ -77,12 +84,43 @@ test("persists one sanitized result and completes its fenced run", async () => {
     completedAt,
     leaseUntil: null,
   });
+  assert.deepEqual(writes.state, {
+    where: {
+      monitorId: "33333333-3333-4333-8333-333333333333",
+      monitor: { generation: 7 },
+      OR: [
+        { lastScheduledAt: null },
+        {
+          lastScheduledAt: {
+            lt: new Date("2026-01-01T00:00:00.000Z"),
+          },
+        },
+      ],
+    },
+    data: {
+      lastScheduledAt: new Date("2026-01-01T00:00:00.000Z"),
+      lastResultAt: completedAt,
+    },
+  });
 });
 
 test("a duplicate result produces no second run update", async () => {
   const { client, writes } = database(0);
   assert.equal(await persistQueuedProbeResult(client, probeResult()), false);
   assert.equal(writes.completion, null);
+  assert.equal(writes.state, null);
+});
+
+test("stale generation or out-of-order observations cannot advance current state", async () => {
+  const { client, writes } = database(1, 0);
+  assert.equal(await persistQueuedProbeResult(client, probeResult()), true);
+  assert.equal(writes.state.where.monitor.generation, 7);
+  assert.deepEqual(writes.state.where.OR, [
+    { lastScheduledAt: null },
+    {
+      lastScheduledAt: { lt: new Date("2026-01-01T00:00:00.000Z") },
+    },
+  ]);
 });
 
 test("rejects unsafe error codes before opening a transaction", async () => {
