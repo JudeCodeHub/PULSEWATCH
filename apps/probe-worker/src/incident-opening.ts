@@ -14,7 +14,7 @@ interface RunIdentity {
 }
 
 interface EndpointObservation {
-  outcome: "SUCCESS" | "FAILURE" | "SYSTEM_ERROR";
+  outcome: "SUCCESS" | "FAILURE" | "SYSTEM_ERROR" | "SKIPPED" | "UNKNOWN";
   failureCategory:
     "ENDPOINT" | "BLOCKED_TARGET" | "WORKER" | "LOCAL_INFRASTRUCTURE" | null;
   completedAt: Date;
@@ -42,13 +42,6 @@ export async function applyEndpointResult(
   run: RunIdentity,
   observation: EndpointObservation,
 ): Promise<boolean> {
-  if (
-    observation.outcome === "SYSTEM_ERROR" ||
-    (observation.outcome === "FAILURE" &&
-      observation.failureCategory !== "ENDPOINT")
-  ) {
-    return false;
-  }
   const states = await transaction.$queryRaw<LockedState[]>`
     SELECT
       state.health,
@@ -72,10 +65,39 @@ export async function applyEndpointResult(
   const current = states[0];
   if (!current) return false;
 
+  const monitoringUnknown =
+    observation.outcome === "SYSTEM_ERROR" ||
+    observation.outcome === "SKIPPED" ||
+    observation.outcome === "UNKNOWN" ||
+    (observation.outcome === "FAILURE" &&
+      observation.failureCategory !== "ENDPOINT");
+  if (monitoringUnknown) {
+    if (current.activeIncidentId && current.recoveryStreak > 0) {
+      await transaction.incident.update({
+        where: { id: current.activeIncidentId },
+        data: { recoveryStartedAt: null },
+      });
+    }
+    await transaction.monitorState.update({
+      where: { monitorId: run.monitorId },
+      data: {
+        health: "UNKNOWN",
+        lastScheduledAt: run.scheduledAt,
+        lastResultAt: observation.completedAt,
+        failureStreak: 0,
+        recoveryStreak: 0,
+        version: { increment: 1 },
+      },
+    });
+    return true;
+  }
+  const endpointOutcome =
+    observation.outcome === "SUCCESS" ? "SUCCESS" : "FAILURE";
+
   if (current.activeIncidentId) {
     const next = advanceActiveIncidentHealth(
       current,
-      observation.outcome,
+      endpointOutcome,
       current.recoveryThreshold,
     );
     await transaction.incident.update({
@@ -112,7 +134,7 @@ export async function applyEndpointResult(
 
   const next = advancePreIncidentHealth(
     current,
-    observation.outcome,
+    endpointOutcome,
     current.failureThreshold,
   );
   let activeIncidentId: string | null = null;
