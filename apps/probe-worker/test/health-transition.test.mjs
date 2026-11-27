@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  advanceActiveIncidentHealth,
   advancePreIncidentHealth,
   MONITOR_HEALTH_VALUES,
   transitionHealth,
@@ -141,4 +142,36 @@ test("pre-incident streak inputs reject invalid counters and thresholds", () => 
       ),
     RangeError,
   );
+});
+
+test("an interrupted recovery does not resolve the active incident", () => {
+  const down = {
+    health: "DOWN",
+    lastObservedHealth: "DOWN",
+    failureStreak: 3,
+    recoveryStreak: 0,
+  };
+  let state = advanceActiveIncidentHealth(down, "SUCCESS", 2);
+  assert.equal(state.health, "RECOVERING");
+  assert.equal(state.recoveryStreak, 1);
+  assert.equal(state.shouldResolveIncident, false);
+
+  state = advanceActiveIncidentHealth(state, "FAILURE", 2);
+  assert.equal(state.health, "DOWN");
+  assert.equal(state.recoveryStreak, 0);
+  assert.equal(state.shouldResolveIncident, false);
+});
+
+test("two consecutive successes confirm active incident recovery", () => {
+  const down = {
+    health: "DOWN",
+    lastObservedHealth: "DOWN",
+    failureStreak: 3,
+    recoveryStreak: 0,
+  };
+  let state = advanceActiveIncidentHealth(down, "SUCCESS", 2);
+  state = advanceActiveIncidentHealth(state, "SUCCESS", 2);
+  assert.equal(state.health, "HEALTHY");
+  assert.equal(state.recoveryStreak, 0);
+  assert.equal(state.shouldResolveIncident, true);
 });

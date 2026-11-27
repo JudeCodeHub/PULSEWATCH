@@ -1,5 +1,8 @@
 import type { DatabaseClient } from "@pulsewatch/database";
-import { advancePreIncidentHealth } from "./health-transition.js";
+import {
+  advanceActiveIncidentHealth,
+  advancePreIncidentHealth,
+} from "./health-transition.js";
 
 type Transaction = Parameters<Parameters<DatabaseClient["$transaction"]>[0]>[0];
 
@@ -31,9 +34,10 @@ interface LockedState {
   recoveryStreak: number;
   activeIncidentId: string | null;
   failureThreshold: number;
+  recoveryThreshold: number;
 }
 
-export async function applyPreIncidentResult(
+export async function applyEndpointResult(
   transaction: Transaction,
   run: RunIdentity,
   observation: EndpointObservation,
@@ -53,6 +57,7 @@ export async function applyPreIncidentResult(
       state.recovery_streak AS "recoveryStreak",
       state.active_incident_id AS "activeIncidentId",
       monitor.failure_threshold AS "failureThreshold"
+      , monitor.recovery_threshold AS "recoveryThreshold"
     FROM monitor_state AS state
     INNER JOIN monitors AS monitor ON monitor.id = state.monitor_id
     WHERE state.monitor_id = ${run.monitorId}::uuid
@@ -65,7 +70,45 @@ export async function applyPreIncidentResult(
     FOR UPDATE OF state
   `;
   const current = states[0];
-  if (!current || current.activeIncidentId) return false;
+  if (!current) return false;
+
+  if (current.activeIncidentId) {
+    const next = advanceActiveIncidentHealth(
+      current,
+      observation.outcome,
+      current.recoveryThreshold,
+    );
+    await transaction.incident.update({
+      where: { id: current.activeIncidentId },
+      data:
+        observation.outcome === "FAILURE"
+          ? { recoveryStartedAt: null }
+          : next.shouldResolveIncident
+            ? {
+                resolvedAt: observation.completedAt,
+                ...(current.recoveryStreak === 0
+                  ? { recoveryStartedAt: observation.completedAt }
+                  : {}),
+              }
+            : current.recoveryStreak === 0
+              ? { recoveryStartedAt: observation.completedAt }
+              : {},
+    });
+    await transaction.monitorState.update({
+      where: { monitorId: run.monitorId },
+      data: {
+        health: next.health,
+        lastObservedHealth: next.lastObservedHealth,
+        lastScheduledAt: run.scheduledAt,
+        lastResultAt: observation.completedAt,
+        failureStreak: next.failureStreak,
+        recoveryStreak: next.recoveryStreak,
+        ...(next.shouldResolveIncident ? { activeIncidentId: null } : {}),
+        version: { increment: 1 },
+      },
+    });
+    return true;
+  }
 
   const next = advancePreIncidentHealth(
     current,
