@@ -21,6 +21,11 @@ export interface SingleHopRequestDependencies {
   requestHttps: OutboundRequestFactory;
 }
 
+export interface SingleHopRequestLimits {
+  signal?: AbortSignal;
+  maxHeaderSize?: number;
+}
+
 const defaultDependencies: SingleHopRequestDependencies = {
   connect: (target) => connectPinnedTarget(target),
   requestHttp: (options, onResponse) => http.request(options, onResponse),
@@ -32,8 +37,14 @@ export async function requestSingleHop(
   method: "GET" | "HEAD",
   headers: OutgoingHttpHeaders = {},
   dependencies: SingleHopRequestDependencies = defaultDependencies,
+  limits: SingleHopRequestLimits = {},
 ): Promise<IncomingMessage> {
+  limits.signal?.throwIfAborted();
   const connection = await dependencies.connect(target);
+  if (limits.signal?.aborted) {
+    connection.socket.destroy();
+    limits.signal.throwIfAborted();
+  }
   const requestFactory =
     target.protocol === "https:"
       ? dependencies.requestHttps
@@ -41,6 +52,15 @@ export async function requestSingleHop(
 
   return new Promise((resolve, reject) => {
     let request: ClientRequest;
+    const failed = (error: Error) => {
+      limits.signal?.removeEventListener("abort", aborted);
+      connection.socket.destroy();
+      reject(error);
+    };
+    const aborted = () => {
+      request?.destroy();
+      failed(limits.signal?.reason ?? new Error("Request aborted."));
+    };
     try {
       request = requestFactory(
         {
@@ -52,10 +72,12 @@ export async function requestSingleHop(
           headers: { ...headers, host: connection.hostHeader },
           setHost: false,
           agent: false,
+          maxHeaderSize: limits.maxHeaderSize,
           createConnection: () => connection.socket,
         },
         (response) => {
           request.off("error", failed);
+          limits.signal?.removeEventListener("abort", aborted);
           // Native requests are deliberately single-hop: 3xx responses are
           // returned to the caller and Location is never requested here.
           resolve(response);
@@ -66,11 +88,8 @@ export async function requestSingleHop(
       reject(error);
       return;
     }
-    const failed = (error: Error) => {
-      connection.socket.destroy();
-      reject(error);
-    };
     request.once("error", failed);
+    limits.signal?.addEventListener("abort", aborted, { once: true });
     request.end();
   });
 }
