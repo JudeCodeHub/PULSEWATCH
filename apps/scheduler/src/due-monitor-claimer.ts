@@ -102,6 +102,19 @@ export async function planDueRuns(
       if (advanced.count !== 1) {
         throw new Error("Due monitor changed while planning its run.");
       }
+      await transaction.outboxEvent.create({
+        data: {
+          kind: "check-run.dispatch",
+          aggregateId: run.id,
+          payload: {
+            runId: run.id,
+            workspaceId: run.workspaceId,
+            monitorId: run.monitorId,
+            generation: run.generation,
+            scheduledAt: run.scheduledAt.toISOString(),
+          },
+        },
+      });
       planned.push(run);
     }
     return planned;
