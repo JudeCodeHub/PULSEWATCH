@@ -43,7 +43,7 @@ function database(candidate) {
   };
 }
 
-test("redispatches a timely incomplete run through the outbox", async () => {
+test("a queue loss or kill before request redispatches the timely run", async () => {
   const { client, writes } = database(run());
   assert.equal(await reconcileIncompleteRuns(client, 10, now), 1);
   assert.deepEqual(writes.runs[0].data, {

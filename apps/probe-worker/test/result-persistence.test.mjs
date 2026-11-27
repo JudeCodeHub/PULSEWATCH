@@ -111,6 +111,63 @@ test("a duplicate result produces no second run update", async () => {
   assert.equal(writes.state, null);
 });
 
+test("a worker killed after the request cannot commit with a superseded fence", async () => {
+  let writes = 0;
+  const transaction = {
+    $queryRaw: async () => [],
+    checkResult: {
+      createMany: async () => void (writes += 1),
+    },
+  };
+  await assert.rejects(
+    persistQueuedProbeResult(
+      { $transaction: async (work) => work(transaction) },
+      probeResult(),
+    ),
+    (error) => error.name === "StaleRunLeaseError",
+  );
+  assert.equal(writes, 0);
+});
+
+test("a retry after result commit cannot repeat authoritative effects", async () => {
+  let resultExists = false;
+  let completions = 0;
+  let stateUpdates = 0;
+  const transaction = {
+    $queryRaw: async () => [{ id: runId }],
+    checkRun: {
+      findUniqueOrThrow: async () => ({
+        workspaceId: "22222222-2222-4222-8222-222222222222",
+        monitorId: "33333333-3333-4333-8333-333333333333",
+        generation: 7,
+        scheduledAt: new Date("2026-01-01T00:00:00.000Z"),
+      }),
+      updateMany: async () => {
+        completions += 1;
+        return { count: 1 };
+      },
+    },
+    checkResult: {
+      createMany: async () => {
+        if (resultExists) return { count: 0 };
+        resultExists = true;
+        return { count: 1 };
+      },
+    },
+    monitorState: {
+      updateMany: async () => {
+        stateUpdates += 1;
+        return { count: 1 };
+      },
+    },
+  };
+  const client = { $transaction: async (work) => work(transaction) };
+  assert.equal(await persistQueuedProbeResult(client, probeResult()), true);
+  assert.equal(await persistQueuedProbeResult(client, probeResult()), false);
+  assert.equal(completions, 1);
+  assert.equal(stateUpdates, 1);
+});
+
 test("stale generation or out-of-order observations cannot advance current state", async () => {
   const { client, writes } = database(1, 0);
   assert.equal(await persistQueuedProbeResult(client, probeResult()), true);
