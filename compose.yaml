@@ -20,6 +20,8 @@ services:
       timeout: 5s
       retries: 12
       start_period: 10s
+    networks:
+      - infrastructure
 
   redis:
     image: redis:8.10.3-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
@@ -41,6 +43,8 @@ services:
       timeout: 3s
       retries: 12
       start_period: 5s
+    networks:
+      - infrastructure
 
   mailpit:
     image: axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
@@ -59,6 +63,8 @@ services:
       timeout: 5s
       retries: 12
       start_period: 5s
+    networks:
+      - infrastructure
 
 volumes:
   postgres-data:
@@ -66,5 +72,6 @@ volumes:
   mailpit-data:
 
 networks:
-  default:
+  infrastructure:
     driver: bridge
+    internal: true

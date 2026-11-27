@@ -61,7 +61,7 @@ Update the API `DATABASE_URL` to use the same port/password when overriding. URL
 - Redis **8.10.3**, Alpine image, with a named `/data` volume, append-only persistence, `appendfsync everysec` and `maxmemory-policy noeviction` for future BullMQ use. Health uses `redis-cli ping`.
 - Mailpit **1.34.0**, with a named SQLite volume, a 500-message retention cap and its native `readyz` health command. Automatic version checking is disabled. SMTP captures messages locally; no relay/forwarding configuration is supplied.
 
-Image release tags and registry digests are pinned in Compose; update both deliberately when upgrading. Local volumes are `pulsewatch_postgres-data`, `pulsewatch_redis-data` and `pulsewatch_mailpit-data`. Development PostgreSQL uses its bootstrap superuser and Redis/Mailpit have no local authentication. These settings are not production credential/network configuration. The project bridge provides service discovery and loopback publication; production probe egress isolation is separate later work.
+Image release tags and registry digests are pinned in Compose; update both deliberately when upgrading. Local volumes are `pulsewatch_postgres-data`, `pulsewatch_redis-data` and `pulsewatch_mailpit-data`. Development PostgreSQL uses its bootstrap superuser and Redis/Mailpit have no local authentication. These settings are not production credential/network configuration. The Compose services share an explicitly internal `infrastructure` bridge with no external route, while loopback-published ports remain available to host-run development processes. This local boundary is not production proof; required deployment controls are defined in [`probe-egress-policy.md`](probe-egress-policy.md).
 
 ## Verify or troubleshoot
 
