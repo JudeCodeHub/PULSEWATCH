@@ -3,6 +3,7 @@ import {
   type ValidationArguments,
   type ValidationOptions,
 } from "class-validator";
+import { isIpLiteral, isPublicIpAddress } from "./ip-policy.js";
 
 export class MonitorUrlPolicyError extends Error {
   constructor() {
@@ -34,10 +35,11 @@ export function canonicalizeMonitorTarget(value: unknown): string {
     throw new MonitorUrlPolicyError();
   }
 
-  const authority = value
-    .slice(value.indexOf(":") + 1)
-    .replace(/^\/\//u, "")
-    .split(/[/?#]/u, 1)[0] ?? "";
+  const authority =
+    value
+      .slice(value.indexOf(":") + 1)
+      .replace(/^\/\//u, "")
+      .split(/[/?#]/u, 1)[0] ?? "";
   const hostname = url.hostname.toLowerCase();
   const bracketedIpv6 = hostname.startsWith("[") && hostname.endsWith("]");
   if (
@@ -49,6 +51,7 @@ export function canonicalizeMonitorTarget(value: unknown): string {
     hostname.includes("%") ||
     hostname.endsWith(".") ||
     hostname.includes("..") ||
+    (isIpLiteral(hostname) && !isPublicIpAddress(hostname)) ||
     (!bracketedIpv6 &&
       hostname
         .split(".")
