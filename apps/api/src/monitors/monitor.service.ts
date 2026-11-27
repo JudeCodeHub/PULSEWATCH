@@ -12,6 +12,7 @@ import { appendAuditEvent } from "../audit/audit-event.js";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { DatabaseService } from "../database/database.service.js";
 import { normalizeOutboundHeaders } from "./header-policy.js";
+import { canonicalizeMonitorTarget } from "./monitor-validation.js";
 import type {
   CreateMonitorDto,
   MonitorListQueryDto,
@@ -56,6 +57,7 @@ export class MonitorService {
     }
     const monitorId = randomUUID();
     const headers = normalizeOutboundHeaders(input.headers ?? {});
+    const targetUrl = canonicalizeMonitorTarget(input.url);
     const requestHash = hashIdempotentRequest(input);
 
     return this.database.db.$transaction(async (transaction) => {
@@ -127,7 +129,7 @@ export class MonitorService {
           id: monitorId,
           workspaceId,
           name: input.name,
-          url: input.url,
+          url: targetUrl,
           method: input.method,
           intervalSeconds: input.intervalSeconds,
           timeoutMs: input.timeoutMs,
@@ -334,6 +336,10 @@ export class MonitorService {
       input.headers && Object.keys(input.headers).length > 0
         ? normalizeOutboundHeaders(input.headers)
         : undefined;
+    const targetUrl =
+      input.url === undefined
+        ? undefined
+        : canonicalizeMonitorTarget(input.url);
 
     return this.database.db.$transaction(async (transaction) => {
       const current = await transaction.monitor.findFirst({
@@ -358,7 +364,7 @@ export class MonitorService {
         },
         data: {
           ...(input.name !== undefined ? { name: input.name } : {}),
-          ...(input.url !== undefined ? { url: input.url } : {}),
+          ...(targetUrl !== undefined ? { url: targetUrl } : {}),
           ...(input.method !== undefined ? { method: input.method } : {}),
           ...(input.intervalSeconds !== undefined
             ? { intervalSeconds: input.intervalSeconds }
