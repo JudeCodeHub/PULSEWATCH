@@ -44,7 +44,12 @@ export async function persistQueuedProbeResult(
   return withCurrentRunLease(database, result.lease, async (transaction) => {
     const run = await transaction.checkRun.findUniqueOrThrow({
       where: { id: result.lease.runId },
-      select: { workspaceId: true, monitorId: true, scheduledAt: true },
+      select: {
+        workspaceId: true,
+        monitorId: true,
+        generation: true,
+        scheduledAt: true,
+      },
     });
     const inserted = await transaction.checkResult.createMany({
       data: [
@@ -81,6 +86,21 @@ export async function persistQueuedProbeResult(
       },
     });
     if (completed.count !== 1) throw new Error("STALE_RUN_LEASE");
+
+    await transaction.monitorState.updateMany({
+      where: {
+        monitorId: run.monitorId,
+        monitor: { generation: run.generation },
+        OR: [
+          { lastScheduledAt: null },
+          { lastScheduledAt: { lt: run.scheduledAt } },
+        ],
+      },
+      data: {
+        lastScheduledAt: run.scheduledAt,
+        lastResultAt: result.observation.completedAt,
+      },
+    });
     return true;
   });
 }
