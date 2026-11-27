@@ -1,9 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  advancePreIncidentHealth,
   MONITOR_HEALTH_VALUES,
   transitionHealth,
 } from "../dist/health-transition.js";
+
+function pendingState() {
+  return {
+    health: "PENDING",
+    lastObservedHealth: null,
+    failureStreak: 0,
+    recoveryStreak: 0,
+  };
+}
 
 test("success and failure derive explicit incident-aware health", () => {
   assert.deepEqual(
@@ -89,4 +99,46 @@ test("every persisted health has a deterministic transition for every signal", (
       assert.ok(MONITOR_HEALTH_VALUES.includes(first.health));
     }
   }
+});
+
+test("two failures followed by success reset before threshold", () => {
+  let state = advancePreIncidentHealth(pendingState(), "FAILURE", 3);
+  assert.equal(state.failureStreak, 1);
+  assert.equal(state.health, "SUSPECTED_FAILURE");
+  assert.equal(state.shouldOpenIncident, false);
+
+  state = advancePreIncidentHealth(state, "FAILURE", 3);
+  assert.equal(state.failureStreak, 2);
+  assert.equal(state.shouldOpenIncident, false);
+
+  state = advancePreIncidentHealth(state, "SUCCESS", 3);
+  assert.equal(state.failureStreak, 0);
+  assert.equal(state.recoveryStreak, 0);
+  assert.equal(state.health, "HEALTHY");
+  assert.equal(state.shouldOpenIncident, false);
+});
+
+test("the threshold-reaching failure emits one incident-opening decision", () => {
+  let state = pendingState();
+  state = advancePreIncidentHealth(state, "FAILURE", 3);
+  state = advancePreIncidentHealth(state, "FAILURE", 3);
+  state = advancePreIncidentHealth(state, "FAILURE", 3);
+  assert.equal(state.failureStreak, 3);
+  assert.equal(state.shouldOpenIncident, true);
+});
+
+test("pre-incident streak inputs reject invalid counters and thresholds", () => {
+  assert.throws(
+    () => advancePreIncidentHealth(pendingState(), "FAILURE", 0),
+    RangeError,
+  );
+  assert.throws(
+    () =>
+      advancePreIncidentHealth(
+        { ...pendingState(), failureStreak: -1 },
+        "FAILURE",
+        3,
+      ),
+    RangeError,
+  );
 });

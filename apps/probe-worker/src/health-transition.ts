@@ -30,6 +30,15 @@ export interface HealthTransition {
   lastObservedHealth: MonitorHealth | null;
 }
 
+export interface PreIncidentState extends HealthTransition {
+  failureStreak: number;
+  recoveryStreak: number;
+}
+
+export interface PreIncidentTransition extends PreIncidentState {
+  shouldOpenIncident: boolean;
+}
+
 export function transitionHealth(
   input: HealthTransitionInput,
 ): HealthTransition {
@@ -60,4 +69,44 @@ export function transitionHealth(
     case "RECOVERY_CONFIRMED":
       return { health: "HEALTHY", lastObservedHealth: "HEALTHY" };
   }
+}
+
+export function advancePreIncidentHealth(
+  state: PreIncidentState,
+  observation: "SUCCESS" | "FAILURE",
+  failureThreshold: number,
+): PreIncidentTransition {
+  if (!Number.isInteger(failureThreshold) || failureThreshold < 1) {
+    throw new RangeError("Failure threshold must be a positive integer.");
+  }
+  if (!Number.isInteger(state.failureStreak) || state.failureStreak < 0) {
+    throw new RangeError("Failure streak must be a non-negative integer.");
+  }
+  if (observation === "SUCCESS") {
+    const health = transitionHealth({
+      current: state.health,
+      lastObservedHealth: state.lastObservedHealth,
+      signal: "PROBE_SUCCESS",
+      hasActiveIncident: false,
+    });
+    return {
+      ...health,
+      failureStreak: 0,
+      recoveryStreak: 0,
+      shouldOpenIncident: false,
+    };
+  }
+  const failureStreak = state.failureStreak + 1;
+  const health = transitionHealth({
+    current: state.health,
+    lastObservedHealth: state.lastObservedHealth,
+    signal: "PROBE_FAILURE",
+    hasActiveIncident: false,
+  });
+  return {
+    ...health,
+    failureStreak,
+    recoveryStreak: 0,
+    shouldOpenIncident: failureStreak >= failureThreshold,
+  };
 }
