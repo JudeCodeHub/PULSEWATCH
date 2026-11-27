@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   Param,
@@ -145,6 +146,24 @@ export class MonitorController {
       ifMatch,
       request,
       response,
+    );
+  }
+
+  @Delete(":monitorId")
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_MONITORS)
+  async delete(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("monitorId", new ParseUUIDPipe()) monitorId: string,
+    @Headers("if-match") ifMatch: string | undefined,
+    @Req() request: WorkspaceRequest,
+  ): Promise<void> {
+    await this.monitors.tombstone(
+      workspaceId,
+      monitorId,
+      request.session!.userId,
+      parseMonitorVersion(ifMatch),
+      getOrCreateRequestId(request),
     );
   }
 
