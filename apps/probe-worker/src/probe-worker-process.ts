@@ -15,6 +15,11 @@ export interface ProbeWorkerRuntime {
   close(): Promise<void>;
 }
 
+type ProbeDatabase = Pick<
+  DatabaseClient,
+  "$connect" | "$disconnect" | "$queryRaw" | "$transaction" | "checkRun"
+>;
+
 export interface SignalSource {
   once(event: "SIGINT" | "SIGTERM", listener: () => void): unknown;
   off(event: "SIGINT" | "SIGTERM", listener: () => void): unknown;
@@ -22,11 +27,13 @@ export interface SignalSource {
 
 export async function runProbeWorker(options: {
   environment: Environment;
-  createDatabase(
-    url: string,
-  ): Pick<DatabaseClient, "$connect" | "$disconnect" | "$queryRaw">;
+  createDatabase(url: string): ProbeDatabase;
   createQueue(redisUrl: string): ReadinessQueue;
-  createWorker(redisUrl: string, concurrency: number): ProbeWorkerRuntime;
+  createWorker(
+    redisUrl: string,
+    concurrency: number,
+    database: ProbeDatabase,
+  ): ProbeWorkerRuntime;
   signals?: SignalSource;
   log?: (message: string) => void;
 }): Promise<void> {
@@ -34,7 +41,11 @@ export async function runProbeWorker(options: {
   const settings = readProbeWorkerSettings(options.environment);
   const database = options.createDatabase(config.databaseUrl);
   const queue = options.createQueue(config.redisUrl);
-  const worker = options.createWorker(config.redisUrl, settings.concurrency);
+  const worker = options.createWorker(
+    config.redisUrl,
+    settings.concurrency,
+    database,
+  );
   const signals = options.signals ?? process;
   let stop = () => {};
   const shutdown = new Promise<void>((resolve) => {

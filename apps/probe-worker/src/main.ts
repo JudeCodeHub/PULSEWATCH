@@ -6,7 +6,9 @@ import {
   readApiEnvironment,
 } from "@pulsewatch/config/server";
 import { createDatabaseClient } from "@pulsewatch/database";
+import { loadMonitorSecretKeyring } from "@pulsewatch/api/probe";
 import { runProbeWorker } from "./probe-worker-process.js";
+import { executeQueuedProbe } from "./queued-probe.js";
 
 function redisConnection(redisUrl: string) {
   const url = new URL(redisUrl);
@@ -35,6 +37,8 @@ async function bootstrap() {
     }
   }
   const config = readApiEnvironment(process.env);
+  const keyring = loadMonitorSecretKeyring(process.env);
+  const region = process.env.PROBE_REGION ?? "local";
   await runProbeWorker({
     environment: process.env,
     createDatabase: createDatabaseClient,
@@ -42,12 +46,11 @@ async function bootstrap() {
       new Queue(PROBE_QUEUE_NAME, {
         connection: redisConnection(config.redisUrl),
       }),
-    createWorker: (_redisUrl, concurrency) =>
+    createWorker: (_redisUrl, concurrency, database) =>
       new Worker<CheckRunJobData>(
         PROBE_QUEUE_NAME,
-        async () => {
-          throw new Error("PROBE_EXECUTION_NOT_AVAILABLE");
-        },
+        async (job) =>
+          executeQueuedProbe(database, job.data, { region, keyring }),
         {
           connection: redisConnection(config.redisUrl),
           concurrency,

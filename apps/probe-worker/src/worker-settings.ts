@@ -10,5 +10,11 @@ export function readProbeWorkerSettings(environment: Environment) {
       "PROBE_WORKER_CONCURRENCY must be an integer between 1 and 100",
     ]);
   }
-  return Object.freeze({ concurrency });
+  const region = environment.PROBE_REGION ?? "local";
+  if (!/^[a-z0-9][a-z0-9-]{0,62}$/u.test(region)) {
+    throw new EnvironmentValidationError([
+      "PROBE_REGION must be a lowercase region identifier",
+    ]);
+  }
+  return Object.freeze({ concurrency, region });
 }
