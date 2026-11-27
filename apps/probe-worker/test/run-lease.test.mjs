@@ -10,16 +10,22 @@ import {
 test("lease acquisition increments fencing and exceeds request deadline", async () => {
   const now = new Date("2026-11-27T00:00:00.000Z");
   let update;
+  const current = {
+    workspaceId: "workspace-id",
+    monitorId: "monitor-id",
+    scheduledAt: now,
+    state: "PLANNED",
+    leaseUntil: null,
+    fencingToken: 4n,
+    attemptCount: 1,
+    startedAt: null,
+    monitor: { timeoutMs: 15_000 },
+  };
   const transaction = {
+    $executeRaw: async () => undefined,
     checkRun: {
-      findFirst: async () => ({
-        state: "PLANNED",
-        leaseUntil: null,
-        fencingToken: 4n,
-        attemptCount: 1,
-        startedAt: null,
-        monitor: { timeoutMs: 15_000 },
-      }),
+      findFirst: async ({ where }) =>
+        typeof where.id === "object" ? null : current,
       updateMany: async (value) => {
         update = value;
         return { count: 1 };
@@ -43,16 +49,21 @@ test("lease acquisition increments fencing and exceeds request deadline", async 
 });
 
 test("a competing lease acquisition returns no authority", async () => {
+  const current = {
+    workspaceId: "workspace-id",
+    monitorId: "monitor-id",
+    scheduledAt: new Date(0),
+    state: "RUNNING",
+    leaseUntil: new Date(0),
+    fencingToken: 2n,
+    attemptCount: 1,
+    startedAt: new Date(0),
+    monitor: { timeoutMs: 1_000 },
+  };
   const transaction = {
+    $executeRaw: async () => undefined,
     checkRun: {
-      findFirst: async () => ({
-        state: "RUNNING",
-        leaseUntil: new Date(0),
-        fencingToken: 2n,
-        attemptCount: 1,
-        startedAt: new Date(0),
-        monitor: { timeoutMs: 1_000 },
-      }),
+      findFirst: async ({ where }) => (where.id?.not ? null : current),
       updateMany: async () => ({ count: 0 }),
     },
   };
@@ -63,6 +74,51 @@ test("a competing lease acquisition returns no authority", async () => {
     ),
     null,
   );
+});
+
+test("an active monitor lease turns a competing slot into skipped unknown", async () => {
+  const now = new Date("2026-11-27T00:00:00.000Z");
+  const writes = {};
+  const current = {
+    workspaceId: "workspace-id",
+    monitorId: "monitor-id",
+    scheduledAt: new Date("2026-11-26T23:59:00.000Z"),
+    state: "DISPATCHED",
+    leaseUntil: null,
+    fencingToken: 0n,
+    attemptCount: 0,
+    startedAt: null,
+    monitor: { timeoutMs: 10_000 },
+  };
+  const transaction = {
+    $executeRaw: async () => void (writes.locked = true),
+    checkRun: {
+      findFirst: async ({ where }) =>
+        where.id?.not ? { id: "active-run" } : current,
+      updateMany: async ({ data }) => {
+        writes.run = data;
+        return { count: 1 };
+      },
+    },
+    checkResult: {
+      create: async ({ data }) => void (writes.result = data),
+    },
+    monitorState: {
+      update: async ({ data }) => void (writes.state = data),
+    },
+  };
+  const lease = await acquireRunLease(
+    { $transaction: async (work) => work(transaction) },
+    "11111111-1111-4111-8111-111111111111",
+    now,
+  );
+
+  assert.equal(lease, null);
+  assert.equal(writes.locked, true);
+  assert.equal(writes.run.state, "SKIPPED");
+  assert.equal(writes.result.outcome, "SKIPPED");
+  assert.equal(writes.result.safeErrorCode, "OVERLAPPING_RUN");
+  assert.equal(writes.state.health, "UNKNOWN");
 });
 
 test("only a current fenced lease holder may execute commit work", async () => {
