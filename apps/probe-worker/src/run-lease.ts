@@ -31,6 +31,9 @@ export async function acquireRunLease(
         OR: [{ leaseUntil: null }, { leaseUntil: { lte: now } }],
       },
       select: {
+        workspaceId: true,
+        monitorId: true,
+        scheduledAt: true,
         state: true,
         leaseUntil: true,
         fencingToken: true,
@@ -40,6 +43,57 @@ export async function acquireRunLease(
       },
     });
     if (!current) return null;
+    await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${current.monitorId}, 0))`;
+    const overlapping = await transaction.checkRun.findFirst({
+      where: {
+        id: { not: runId },
+        monitorId: current.monitorId,
+        state: "RUNNING",
+        completedAt: null,
+        leaseUntil: { gt: now },
+      },
+      select: { id: true },
+    });
+    if (overlapping) {
+      const skipped = await transaction.checkRun.updateMany({
+        where: {
+          id: runId,
+          state: current.state,
+          fencingToken: current.fencingToken,
+          completedAt: null,
+        },
+        data: {
+          state: "SKIPPED",
+          completedAt: now,
+          leaseUntil: null,
+        },
+      });
+      if (skipped.count !== 1) return null;
+      await transaction.checkResult.create({
+        data: {
+          runId,
+          workspaceId: current.workspaceId,
+          monitorId: current.monitorId,
+          scheduledAt: current.scheduledAt,
+          startedAt: now,
+          completedAt: now,
+          outcome: "SKIPPED",
+          region: "probe-worker",
+          safeErrorCode: "OVERLAPPING_RUN",
+        },
+      });
+      await transaction.monitorState.update({
+        where: { monitorId: current.monitorId },
+        data: {
+          health: "UNKNOWN",
+          lastScheduledAt: current.scheduledAt,
+          lastResultAt: now,
+          failureStreak: 0,
+          recoveryStreak: 0,
+        },
+      });
+      return null;
+    }
     const leaseUntil = new Date(
       now.getTime() + current.monitor.timeoutMs + RUN_LEASE_SAFETY_MARGIN_MS,
     );
