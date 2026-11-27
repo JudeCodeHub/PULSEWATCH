@@ -4,6 +4,68 @@ import {
   type ValidationOptions,
 } from "class-validator";
 
+export class MonitorUrlPolicyError extends Error {
+  constructor() {
+    super("Target URL violates the monitor URL policy.");
+    this.name = "MonitorUrlPolicyError";
+  }
+}
+
+function hasAmbiguousUrlCharacter(value: string): boolean {
+  return [...value].some((character) => {
+    const code = character.codePointAt(0) ?? 0;
+    return code <= 32 || code === 127 || character === "\\";
+  });
+}
+
+export function canonicalizeMonitorTarget(value: unknown): string {
+  if (
+    typeof value !== "string" ||
+    hasAmbiguousUrlCharacter(value) ||
+    value.includes("#")
+  ) {
+    throw new MonitorUrlPolicyError();
+  }
+
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new MonitorUrlPolicyError();
+  }
+
+  const authority = value
+    .slice(value.indexOf(":") + 1)
+    .replace(/^\/\//u, "")
+    .split(/[/?#]/u, 1)[0] ?? "";
+  const hostname = url.hostname.toLowerCase();
+  const bracketedIpv6 = hostname.startsWith("[") && hostname.endsWith("]");
+  if (
+    !["http:", "https:"].includes(url.protocol) ||
+    authority.includes("@") ||
+    url.username ||
+    url.password ||
+    !hostname ||
+    hostname.includes("%") ||
+    hostname.endsWith(".") ||
+    hostname.includes("..") ||
+    (!bracketedIpv6 &&
+      hostname
+        .split(".")
+        .some(
+          (label) =>
+            label.length > 63 ||
+            !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/u.test(label),
+        )) ||
+    (url.port !== "" && url.port !== "80" && url.port !== "443")
+  ) {
+    throw new MonitorUrlPolicyError();
+  }
+
+  url.hostname = hostname;
+  return url.toString();
+}
+
 export function IsMonitorUrl(options?: ValidationOptions) {
   return (target: object, propertyName: string): void => {
     registerDecorator({
@@ -13,16 +75,9 @@ export function IsMonitorUrl(options?: ValidationOptions) {
       ...(options ? { options } : {}),
       validator: {
         validate(value: unknown): boolean {
-          if (typeof value !== "string") return false;
           try {
-            const url = new URL(value);
-            return (
-              ["http:", "https:"].includes(url.protocol) &&
-              !url.username &&
-              !url.password &&
-              !url.hash &&
-              (!url.port || url.port === "80" || url.port === "443")
-            );
+            canonicalizeMonitorTarget(value);
+            return true;
           } catch {
             return false;
           }
