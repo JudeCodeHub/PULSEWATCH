@@ -11,7 +11,7 @@ const run = {
 const completedAt = new Date("2026-01-01T00:03:01.000Z");
 
 test("the threshold failure opens one incident under the state lock", async () => {
-  const writes = { incident: null, state: null };
+  const writes = { incident: null, state: null, events: [], outbox: null };
   const transaction = {
     $queryRaw: async () => [
       {
@@ -37,6 +37,19 @@ test("the threshold failure opens one incident under the state lock", async () =
         return { id: "44444444-4444-4444-8444-444444444444" };
       },
     },
+    incidentEvent: {
+      findFirst: async () => null,
+      create: async (input) => {
+        writes.events.push(input);
+        return {
+          id: "55555555-5555-4555-8555-555555555555",
+          sequence: input.data.sequence,
+        };
+      },
+    },
+    outboxEvent: {
+      create: async (input) => void (writes.outbox = input),
+    },
     monitorState: {
       update: async (input) => void (writes.state = input),
     },
@@ -61,10 +74,14 @@ test("the threshold failure opens one incident under the state lock", async () =
     writes.state.data.activeIncidentId,
     "44444444-4444-4444-8444-444444444444",
   );
+  assert.equal(writes.events[0].data.type, "OPENED");
+  assert.equal(writes.events[0].data.sequence, 1);
+  assert.equal(writes.outbox.data.kind, "incident.notification.opened");
+  assert.equal(writes.outbox.data.payload.transitionSequence, 1);
 });
 
 test("the confirming success resolves the active incident", async () => {
-  const writes = { incident: null, state: null };
+  const writes = { incident: null, state: null, event: null, outbox: null };
   const transaction = {
     $queryRaw: async () => [
       {
@@ -79,6 +96,19 @@ test("the confirming success resolves the active incident", async () => {
     ],
     incident: {
       update: async (input) => void (writes.incident = input),
+    },
+    incidentEvent: {
+      findFirst: async () => ({ sequence: 2 }),
+      create: async (input) => {
+        writes.event = input;
+        return {
+          id: "66666666-6666-4666-8666-666666666666",
+          sequence: input.data.sequence,
+        };
+      },
+    },
+    outboxEvent: {
+      create: async (input) => void (writes.outbox = input),
     },
     monitorState: {
       update: async (input) => void (writes.state = input),
@@ -95,6 +125,46 @@ test("the confirming success resolves the active incident", async () => {
   assert.equal(writes.incident.data.resolvedAt, completedAt);
   assert.equal(writes.state.data.health, "HEALTHY");
   assert.equal(writes.state.data.activeIncidentId, null);
+  assert.equal(writes.event.data.type, "RESOLVED");
+  assert.equal(writes.event.data.sequence, 3);
+  assert.equal(writes.outbox.data.kind, "incident.notification.resolved");
+  assert.equal(writes.outbox.data.payload.transitionSequence, 3);
+});
+
+test("the first recovery success appends one ordered timeline event", async () => {
+  const writes = { events: [], outbox: 0 };
+  const transaction = {
+    $queryRaw: async () => [
+      {
+        health: "DOWN",
+        lastObservedHealth: "DOWN",
+        failureStreak: 3,
+        recoveryStreak: 0,
+        activeIncidentId: "44444444-4444-4444-8444-444444444444",
+        failureThreshold: 3,
+        recoveryThreshold: 2,
+      },
+    ],
+    incident: { update: async () => ({}) },
+    incidentEvent: {
+      findFirst: async () => ({ sequence: 1 }),
+      create: async (input) => {
+        writes.events.push(input);
+        return { id: "event-id", sequence: input.data.sequence };
+      },
+    },
+    outboxEvent: { create: async () => void (writes.outbox += 1) },
+    monitorState: { update: async () => ({}) },
+  };
+  await applyEndpointResult(transaction, run, {
+    outcome: "SUCCESS",
+    failureCategory: null,
+    completedAt,
+  });
+  assert.equal(writes.events.length, 1);
+  assert.equal(writes.events[0].data.type, "RECOVERY_STARTED");
+  assert.equal(writes.events[0].data.sequence, 2);
+  assert.equal(writes.outbox, 0);
 });
 
 test("system observations reset streaks without resolving an active incident", async () => {
