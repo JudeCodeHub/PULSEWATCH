@@ -1,0 +1,107 @@
+import type { DatabaseClient } from "@pulsewatch/database";
+
+export const RUN_LEASE_SAFETY_MARGIN_MS = 5_000;
+
+export interface RunLease {
+  runId: string;
+  fencingToken: bigint;
+  leaseUntil: Date;
+  timeoutMs: number;
+  attemptCount: number;
+}
+
+export class StaleRunLeaseError extends Error {
+  constructor() {
+    super("Run lease is stale or expired.");
+    this.name = "StaleRunLeaseError";
+  }
+}
+
+export async function acquireRunLease(
+  database: Pick<DatabaseClient, "$transaction">,
+  runId: string,
+  now = new Date(),
+): Promise<RunLease | null> {
+  return database.$transaction(async (transaction) => {
+    const current = await transaction.checkRun.findFirst({
+      where: {
+        id: runId,
+        completedAt: null,
+        state: { in: ["PLANNED", "DISPATCHED", "RUNNING"] },
+        OR: [{ leaseUntil: null }, { leaseUntil: { lte: now } }],
+      },
+      select: {
+        state: true,
+        leaseUntil: true,
+        fencingToken: true,
+        attemptCount: true,
+        startedAt: true,
+        monitor: { select: { timeoutMs: true } },
+      },
+    });
+    if (!current) return null;
+    const leaseUntil = new Date(
+      now.getTime() + current.monitor.timeoutMs + RUN_LEASE_SAFETY_MARGIN_MS,
+    );
+    const acquired = await transaction.checkRun.updateMany({
+      where: {
+        id: runId,
+        state: current.state,
+        fencingToken: current.fencingToken,
+        leaseUntil: current.leaseUntil,
+        completedAt: null,
+      },
+      data: {
+        state: "RUNNING",
+        leaseUntil,
+        fencingToken: { increment: 1 },
+        attemptCount: { increment: 1 },
+        startedAt: current.startedAt ?? now,
+      },
+    });
+    if (acquired.count !== 1) return null;
+    return {
+      runId,
+      fencingToken: current.fencingToken + 1n,
+      leaseUntil,
+      timeoutMs: current.monitor.timeoutMs,
+      attemptCount: current.attemptCount + 1,
+    };
+  });
+}
+
+type LeaseTransaction = Parameters<
+  Parameters<DatabaseClient["$transaction"]>[0]
+>[0];
+
+export async function withCurrentRunLease<T>(
+  database: Pick<DatabaseClient, "$transaction">,
+  lease: Pick<RunLease, "runId" | "fencingToken">,
+  work: (transaction: LeaseTransaction) => Promise<T>,
+): Promise<T> {
+  return database.$transaction(async (transaction) => {
+    const current = await transaction.$queryRaw<Array<{ id: string }>>`
+      SELECT id
+      FROM check_runs
+      WHERE id = ${lease.runId}::uuid
+        AND state = 'RUNNING'
+        AND fencing_token = ${lease.fencingToken}
+        AND lease_until > CURRENT_TIMESTAMP
+        AND completed_at IS NULL
+      FOR UPDATE
+    `;
+    if (!current[0]) throw new StaleRunLeaseError();
+
+    const result = await work(transaction);
+    const stillCurrent = await transaction.$queryRaw<Array<{ id: string }>>`
+      SELECT id
+      FROM check_runs
+      WHERE id = ${lease.runId}::uuid
+        AND fencing_token = ${lease.fencingToken}
+        AND lease_until > CURRENT_TIMESTAMP
+      FOR UPDATE
+    `;
+    if (!stillCurrent[0]) throw new StaleRunLeaseError();
+    return result;
+  });
+}
