@@ -3,8 +3,10 @@ import test from "node:test";
 import {
   CHECK_RUN_DISPATCH_KIND,
   dispatchNextRunEvent,
+  dispatchRetryDelayMs,
   OUTBOX_POLL_INTERVAL_MS,
   pollRunOutbox,
+  readOutboxBacklogMetrics,
 } from "../dist/outbox-dispatcher.js";
 
 function databaseWithEvent(event) {
@@ -59,20 +61,53 @@ test("dispatcher locks one pending event and completes only after delivery", asy
   assert.deepEqual(order, ["deliver", "complete"]);
 });
 
-test("delivery failure leaves the outbox event pending by aborting transaction", async () => {
+test("delivery failure retains the event with exponential retry state", async () => {
+  const now = new Date("2026-11-27T00:00:00.000Z");
   const { database, writes } = databaseWithEvent({
     id: "event-id",
     aggregateId: "run-id",
     payload: {},
     attemptCount: 0,
   });
-  await assert.rejects(
-    dispatchNextRunEvent(database, async () => {
-      throw new Error("queue unavailable");
-    }),
-    /queue unavailable/u,
+  assert.equal(
+    await dispatchNextRunEvent(
+      database,
+      async () => {
+        throw new Error("queue unavailable");
+      },
+      now,
+    ),
+    true,
   );
-  assert.equal(writes.update, undefined);
+  assert.deepEqual(writes.update, {
+    where: { id: "event-id", dispatchedAt: null },
+    data: {
+      attemptCount: 1,
+      retryAt: new Date(now.getTime() + dispatchRetryDelayMs(1)),
+      lastErrorCode: "QUEUE_DISPATCH_FAILED",
+    },
+  });
+});
+
+test("backlog metrics expose pending, due, and oldest event age", async () => {
+  const now = new Date("2026-11-27T00:01:00.000Z");
+  const metrics = await readOutboxBacklogMetrics(
+    {
+      $queryRaw: async () => [
+        {
+          pendingCount: 7,
+          dueCount: 3,
+          oldestCreatedAt: new Date("2026-11-27T00:00:15.000Z"),
+        },
+      ],
+    },
+    now,
+  );
+  assert.deepEqual(metrics, {
+    pendingCount: 7,
+    dueCount: 3,
+    oldestAgeMs: 45_000,
+  });
 });
 
 test("idle outbox role polls without spinning and stops cleanly", async () => {
