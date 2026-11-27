@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   BadRequestException,
   ConflictException,
@@ -20,6 +20,8 @@ import type {
 import { encryptMonitorHeaders } from "./monitor-secret.js";
 
 const MONITOR_LIMIT = 50;
+const MONITOR_CREATE_ROUTE = "POST /workspaces/:workspaceId/monitors";
+const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 const EXECUTION_FIELDS = new Set([
   "url",
   "method",
@@ -43,11 +45,49 @@ export class MonitorService {
     input: CreateMonitorDto,
     requestId: string,
     now = new Date(),
+    idempotencyKey?: string,
   ) {
+    const key = idempotencyKey?.trim();
+    if (idempotencyKey !== undefined && (!key || key.length > 255)) {
+      throw new BadRequestException({
+        code: "INVALID_IDEMPOTENCY_KEY",
+        message: "Idempotency-Key must contain between 1 and 255 characters.",
+      });
+    }
     const monitorId = randomUUID();
     const headers = normalizeOutboundHeaders(input.headers ?? {});
+    const requestHash = hashIdempotentRequest(input);
 
     return this.database.db.$transaction(async (transaction) => {
+      if (key) {
+        const lockScope = `${actorId}:${workspaceId}:${MONITOR_CREATE_ROUTE}:${key}`;
+        await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockScope}, 0))`;
+        const existing = await transaction.idempotencyRecord.findUnique({
+          where: {
+            actorId_workspaceId_route_key: {
+              actorId,
+              workspaceId,
+              route: MONITOR_CREATE_ROUTE,
+              key,
+            },
+          },
+        });
+        if (existing && existing.expiresAt > now) {
+          if (existing.requestHash !== requestHash) {
+            throw new ConflictException({
+              code: "IDEMPOTENCY_KEY_REUSED",
+              message:
+                "Idempotency-Key was already used with a different request.",
+            });
+          }
+          return existing.response;
+        }
+        if (existing) {
+          await transaction.idempotencyRecord.delete({
+            where: { id: existing.id },
+          });
+        }
+      }
       await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${workspaceId}, 0))`;
       const [membership, monitorCount] = await Promise.all([
         transaction.membership.findFirst({
@@ -156,7 +196,26 @@ export class MonitorService {
         ],
         requestId,
       });
-      return { ...monitor, hasCustomHeaders: Object.keys(headers).length > 0 };
+      const response = {
+        ...monitor,
+        hasCustomHeaders: Object.keys(headers).length > 0,
+      };
+      if (key) {
+        await transaction.idempotencyRecord.create({
+          data: {
+            actorId,
+            workspaceId,
+            route: MONITOR_CREATE_ROUTE,
+            key,
+            requestHash,
+            response: JSON.parse(
+              JSON.stringify(response),
+            ) as Prisma.InputJsonValue,
+            expiresAt: new Date(now.getTime() + IDEMPOTENCY_TTL_MS),
+          },
+        });
+      }
+      return response;
     });
   }
 
@@ -556,4 +615,22 @@ function versionConflict(): ConflictException {
     code: "MONITOR_VERSION_CONFLICT",
     message: "Monitor configuration changed. Refresh and try again.",
   });
+}
+
+function hashIdempotentRequest(input: CreateMonitorDto): string {
+  return createHash("sha256").update(canonicalJson(input)).digest("hex");
+}
+
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(canonicalJson).join(",")}]`;
+  }
+  if (value && typeof value === "object") {
+    return `{${Object.entries(value)
+      .filter(([, item]) => item !== undefined)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([key, item]) => `${JSON.stringify(key)}:${canonicalJson(item)}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value);
 }
