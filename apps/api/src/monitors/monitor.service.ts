@@ -344,7 +344,13 @@ export class MonitorService {
       if (executionChanged) {
         await transaction.monitorState.update({
           where: { monitorId },
-          data: { failureStreak: 0, recoveryStreak: 0 },
+          data: {
+            failureStreak: 0,
+            recoveryStreak: 0,
+            ...(input.enabled !== undefined
+              ? { health: input.enabled ? "PENDING" : "PAUSED" }
+              : {}),
+          },
         });
       }
       if (input.headers !== undefined) {
@@ -398,6 +404,81 @@ export class MonitorService {
           enabled: true,
           createdAt: true,
           updatedAt: true,
+        },
+      });
+    });
+  }
+
+  async setPaused(
+    workspaceId: string,
+    monitorId: string,
+    actorId: string,
+    expectedVersion: number,
+    paused: boolean,
+    requestId: string,
+    now = new Date(),
+  ) {
+    return this.database.db.$transaction(async (transaction) => {
+      const updated = await transaction.monitor.updateMany({
+        where: {
+          id: monitorId,
+          workspaceId,
+          deletedAt: null,
+          version: expectedVersion,
+        },
+        data: {
+          enabled: !paused,
+          nextDueAt: paused ? null : now,
+          version: { increment: 1 },
+          generation: { increment: 1 },
+        },
+      });
+      if (updated.count !== 1) {
+        const exists = await transaction.monitor.findFirst({
+          where: { id: monitorId, workspaceId, deletedAt: null },
+          select: { id: true },
+        });
+        if (!exists) {
+          throw new NotFoundException({
+            code: "RESOURCE_NOT_FOUND",
+            message: "Resource not found.",
+          });
+        }
+        throw versionConflict();
+      }
+      await transaction.monitorState.update({
+        where: { monitorId },
+        data: {
+          health: paused ? "PAUSED" : "PENDING",
+          failureStreak: 0,
+          recoveryStreak: 0,
+        },
+      });
+      await appendAuditEvent(transaction, {
+        workspaceId,
+        actorId,
+        action: paused ? "monitor.paused" : "monitor.resumed",
+        resourceType: "monitor",
+        resourceId: monitorId,
+        changedFields: ["enabled", "nextDueAt", "generation"],
+        requestId,
+      });
+      return transaction.monitor.findUniqueOrThrow({
+        where: { id: monitorId },
+        select: {
+          id: true,
+          enabled: true,
+          nextDueAt: true,
+          version: true,
+          generation: true,
+          state: {
+            select: {
+              health: true,
+              failureStreak: true,
+              recoveryStreak: true,
+              activeIncidentId: true,
+            },
+          },
         },
       });
     });
