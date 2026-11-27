@@ -17,6 +17,14 @@ export interface ProbeQueue {
     data: CheckRunJobData,
     options: JobsOptions,
   ): Promise<unknown>;
+  getJob(id: string): Promise<
+    | {
+        getState(): Promise<string>;
+        remove(): Promise<void>;
+      }
+    | null
+    | undefined
+  >;
   close(): Promise<void>;
 }
 
@@ -63,8 +71,16 @@ export function createBullMqRunDelivery(
 ): RunDispatchDelivery {
   return async (event) => {
     const payload = runPayload(event);
+    const jobId = checkRunJobId(payload.runId);
+    const existing = await queue.getJob(jobId);
+    if (existing) {
+      const state = await existing.getState();
+      if (state === "completed" || state === "failed") {
+        await existing.remove();
+      }
+    }
     await queue.add(PROBE_JOB_NAME, payload, {
-      jobId: checkRunJobId(payload.runId),
+      jobId,
       removeOnComplete: false,
       removeOnFail: false,
     });

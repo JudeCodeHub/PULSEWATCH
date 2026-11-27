@@ -3,6 +3,7 @@ import { EnvironmentValidationError } from "@pulsewatch/config/server";
 import { createDatabaseClient } from "@pulsewatch/database";
 import { runScheduler } from "./scheduler-process.js";
 import { planDueRuns, pollDueMonitors } from "./due-monitor-claimer.js";
+import { reconcileIncompleteRuns } from "./run-reconciler.js";
 
 async function bootstrap() {
   try {
@@ -27,8 +28,14 @@ async function bootstrap() {
       pollDueMonitors({
         signal,
         concurrency: settings.concurrency,
-        claim: () =>
-          planDueRuns(database, settings.batchSize, settings.maxPerWorkspace),
+        claim: async () => {
+          await reconcileIncompleteRuns(database, settings.batchSize);
+          await planDueRuns(
+            database,
+            settings.batchSize,
+            settings.maxPerWorkspace,
+          );
+        },
       }),
   });
 }

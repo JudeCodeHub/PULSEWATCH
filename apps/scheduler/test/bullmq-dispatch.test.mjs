@@ -13,6 +13,7 @@ test("committed run uses a deterministic BullMQ-safe job identity", async () => 
   const writes = [];
   const deliver = createBullMqRunDelivery({
     add: async (...arguments_) => void writes.push(arguments_),
+    getJob: async () => null,
     close: async () => {},
   });
   await deliver({
@@ -40,6 +41,7 @@ test("invalid or mismatched committed payload never reaches BullMQ", async () =>
   let added = false;
   const deliver = createBullMqRunDelivery({
     add: async () => void (added = true),
+    getJob: async () => null,
     close: async () => {},
   });
   await assert.rejects(
@@ -52,6 +54,33 @@ test("invalid or mismatched committed payload never reaches BullMQ", async () =>
     /INVALID_CHECK_RUN_DISPATCH_PAYLOAD/u,
   );
   assert.equal(added, false);
+});
+
+test("a completed transport job is replaced for database reconciliation", async () => {
+  let removed = false;
+  let added = false;
+  const deliver = createBullMqRunDelivery({
+    getJob: async () => ({
+      getState: async () => "completed",
+      remove: async () => void (removed = true),
+    }),
+    add: async () => void (added = true),
+    close: async () => {},
+  });
+  await deliver({
+    id: "reconcile-event",
+    aggregateId: runId,
+    attemptCount: 0,
+    payload: {
+      runId,
+      workspaceId: "22222222-2222-4222-8222-222222222222",
+      monitorId: "33333333-3333-4333-8333-333333333333",
+      generation: 4,
+      scheduledAt: "2026-11-27T00:00:00.000Z",
+    },
+  });
+  assert.equal(removed, true);
+  assert.equal(added, true);
 });
 
 test("Redis URL becomes explicit BullMQ connection settings", () => {
