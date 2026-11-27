@@ -7,11 +7,13 @@
     "build": "pnpm --workspace-root build:shared && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "node dist/main.js",
+    "start:outbox": "node dist/outbox-main.js",
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@pulsewatch/config": "workspace:*",
-    "@pulsewatch/database": "workspace:*"
+    "@pulsewatch/database": "workspace:*",
+    "bullmq": "6.7.10"
   },
   "devDependencies": {
     "@types/node": "24.19.2",
