@@ -1,0 +1,22 @@
+{
+  "name": "@pulsewatch/probe-worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "pnpm --workspace-root build:shared && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/main.js",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@pulsewatch/config": "workspace:*",
+    "@pulsewatch/contracts": "workspace:*",
+    "@pulsewatch/database": "workspace:*",
+    "bullmq": "6.7.10"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "6.0.3"
+  }
+}

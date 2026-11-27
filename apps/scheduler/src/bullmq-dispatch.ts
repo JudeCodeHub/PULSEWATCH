@@ -1,19 +1,15 @@
 import { Queue, type JobsOptions } from "bullmq";
+import {
+  PROBE_JOB_NAME,
+  PROBE_QUEUE_NAME,
+  type CheckRunJobData,
+} from "@pulsewatch/contracts";
 import type {
   RunDispatchDelivery,
   RunDispatchEvent,
 } from "./outbox-dispatcher.js";
 
-export const PROBE_QUEUE_NAME = "pulsewatch-probes";
-export const PROBE_JOB_NAME = "execute-check-run";
-
-export interface CheckRunJobData {
-  runId: string;
-  workspaceId: string;
-  monitorId: string;
-  generation: number;
-  scheduledAt: string;
-}
+export { PROBE_JOB_NAME, PROBE_QUEUE_NAME };
 
 export interface ProbeQueue {
   add(
