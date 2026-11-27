@@ -101,6 +101,72 @@ export class MonitorController {
     response.setHeader("etag", `"${monitor.version}"`);
     return monitor;
   }
+
+  @Post(":monitorId/pause")
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_MONITORS)
+  pause(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("monitorId", new ParseUUIDPipe()) monitorId: string,
+    @Headers("if-match") ifMatch: string | undefined,
+    @Req() request: WorkspaceRequest,
+    @Res({ passthrough: true })
+    response: {
+      setHeader(name: string, value: string): void;
+    },
+  ) {
+    return this.changePausedState(
+      workspaceId,
+      monitorId,
+      true,
+      ifMatch,
+      request,
+      response,
+    );
+  }
+
+  @Post(":monitorId/resume")
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_MONITORS)
+  resume(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("monitorId", new ParseUUIDPipe()) monitorId: string,
+    @Headers("if-match") ifMatch: string | undefined,
+    @Req() request: WorkspaceRequest,
+    @Res({ passthrough: true })
+    response: {
+      setHeader(name: string, value: string): void;
+    },
+  ) {
+    return this.changePausedState(
+      workspaceId,
+      monitorId,
+      false,
+      ifMatch,
+      request,
+      response,
+    );
+  }
+
+  private async changePausedState(
+    workspaceId: string,
+    monitorId: string,
+    paused: boolean,
+    ifMatch: string | undefined,
+    request: WorkspaceRequest,
+    response: { setHeader(name: string, value: string): void },
+  ) {
+    const monitor = await this.monitors.setPaused(
+      workspaceId,
+      monitorId,
+      request.session!.userId,
+      parseMonitorVersion(ifMatch),
+      paused,
+      getOrCreateRequestId(request),
+    );
+    response.setHeader("etag", `"${monitor.version}"`);
+    return monitor;
+  }
 }
 
 export function parseMonitorVersion(ifMatch: string | undefined): number {
