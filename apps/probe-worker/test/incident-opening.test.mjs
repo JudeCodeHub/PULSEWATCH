@@ -96,3 +96,57 @@ test("the confirming success resolves the active incident", async () => {
   assert.equal(writes.state.data.health, "HEALTHY");
   assert.equal(writes.state.data.activeIncidentId, null);
 });
+
+test("system observations reset streaks without resolving an active incident", async () => {
+  const writes = { incident: null, state: null };
+  const transaction = {
+    $queryRaw: async () => [
+      {
+        health: "RECOVERING",
+        lastObservedHealth: "DOWN",
+        failureStreak: 0,
+        recoveryStreak: 1,
+        activeIncidentId: "44444444-4444-4444-8444-444444444444",
+        failureThreshold: 3,
+        recoveryThreshold: 2,
+      },
+    ],
+    incident: {
+      update: async (input) => void (writes.incident = input),
+    },
+    monitorState: {
+      update: async (input) => void (writes.state = input),
+    },
+  };
+  assert.equal(
+    await applyEndpointResult(transaction, run, {
+      outcome: "SYSTEM_ERROR",
+      failureCategory: "WORKER",
+      completedAt,
+    }),
+    true,
+  );
+  assert.deepEqual(writes.incident.data, { recoveryStartedAt: null });
+  assert.equal(writes.state.data.health, "UNKNOWN");
+  assert.equal(writes.state.data.failureStreak, 0);
+  assert.equal(writes.state.data.recoveryStreak, 0);
+  assert.equal("activeIncidentId" in writes.state.data, false);
+  assert.equal("lastObservedHealth" in writes.state.data, false);
+});
+
+test("stale unknown observations cannot overwrite current health", async () => {
+  let updates = 0;
+  const transaction = {
+    $queryRaw: async () => [],
+    monitorState: { update: async () => void (updates += 1) },
+  };
+  assert.equal(
+    await applyEndpointResult(transaction, run, {
+      outcome: "UNKNOWN",
+      failureCategory: null,
+      completedAt,
+    }),
+    false,
+  );
+  assert.equal(updates, 0);
+});
