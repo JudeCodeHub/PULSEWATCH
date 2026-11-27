@@ -2,7 +2,7 @@ import { loadEnvFile } from "node:process";
 import { EnvironmentValidationError } from "@pulsewatch/config/server";
 import { createDatabaseClient } from "@pulsewatch/database";
 import { runScheduler } from "./scheduler-process.js";
-import { claimDueMonitors, pollDueMonitors } from "./due-monitor-claimer.js";
+import { planDueRuns, pollDueMonitors } from "./due-monitor-claimer.js";
 
 async function bootstrap() {
   try {
@@ -26,7 +26,7 @@ async function bootstrap() {
     poll: (database, signal) =>
       pollDueMonitors({
         signal,
-        claim: () => claimDueMonitors(database),
+        claim: () => planDueRuns(database),
       }),
   });
 }
