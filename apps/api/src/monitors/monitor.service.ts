@@ -483,6 +483,72 @@ export class MonitorService {
       });
     });
   }
+
+  async tombstone(
+    workspaceId: string,
+    monitorId: string,
+    actorId: string,
+    expectedVersion: number,
+    requestId: string,
+    now = new Date(),
+  ): Promise<void> {
+    await this.database.db.$transaction(async (transaction) => {
+      const deleted = await transaction.monitor.updateMany({
+        where: {
+          id: monitorId,
+          workspaceId,
+          deletedAt: null,
+          version: expectedVersion,
+        },
+        data: {
+          name: "Deleted monitor",
+          url: "https://deleted.invalid",
+          tags: [],
+          enabled: false,
+          nextDueAt: null,
+          deletedAt: now,
+          version: { increment: 1 },
+          generation: { increment: 1 },
+        },
+      });
+      if (deleted.count !== 1) {
+        const exists = await transaction.monitor.findFirst({
+          where: { id: monitorId, workspaceId, deletedAt: null },
+          select: { id: true },
+        });
+        if (!exists) {
+          throw new NotFoundException({
+            code: "RESOURCE_NOT_FOUND",
+            message: "Resource not found.",
+          });
+        }
+        throw versionConflict();
+      }
+
+      await transaction.monitorSecret.deleteMany({ where: { monitorId } });
+      await transaction.monitorState.update({
+        where: { monitorId },
+        data: { health: "PAUSED", failureStreak: 0, recoveryStreak: 0 },
+      });
+      await appendAuditEvent(transaction, {
+        workspaceId,
+        actorId,
+        action: "monitor.deleted",
+        resourceType: "monitor",
+        resourceId: monitorId,
+        changedFields: [
+          "name",
+          "url",
+          "tags",
+          "enabled",
+          "nextDueAt",
+          "deletedAt",
+          "generation",
+        ],
+        requestId,
+      });
+    });
+  }
 }
 
 function versionConflict(): ConflictException {
