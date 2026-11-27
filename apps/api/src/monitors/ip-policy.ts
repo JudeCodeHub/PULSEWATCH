@@ -103,3 +103,16 @@ export function isIpLiteral(hostname: string): boolean {
       : hostname;
   return isIP(address) !== 0;
 }
+
+export function ipAddressKey(input: string): string | null {
+  const address =
+    input.startsWith("[") && input.endsWith("]") ? input.slice(1, -1) : input;
+  const version = isIP(address);
+  if (version === 4) return `4:${ipv4Number(address)}`;
+  if (version !== 6) return null;
+  const value = ipv6Number(address.toLowerCase());
+  if (ipv6Matches(value, 0x00000000000000000000ffff00000000n, 96)) {
+    return `4:${Number(value & 0xffffffffn)}`;
+  }
+  return `6:${value.toString(16)}`;
+}
