@@ -9,6 +9,7 @@ import { createDatabaseClient } from "@pulsewatch/database";
 import { loadMonitorSecretKeyring } from "@pulsewatch/api/probe";
 import { runProbeWorker } from "./probe-worker-process.js";
 import { executeQueuedProbe } from "./queued-probe.js";
+import { persistQueuedProbeResult } from "./result-persistence.js";
 
 function redisConnection(redisUrl: string) {
   const url = new URL(redisUrl);
@@ -49,8 +50,19 @@ async function bootstrap() {
     createWorker: (_redisUrl, concurrency, database) =>
       new Worker<CheckRunJobData>(
         PROBE_QUEUE_NAME,
-        async (job) =>
-          executeQueuedProbe(database, job.data, { region, keyring }),
+        async (job) => {
+          const result = await executeQueuedProbe(database, job.data, {
+            region,
+            keyring,
+          });
+          if (result.kind === "IGNORED") return result;
+          const persisted = await persistQueuedProbeResult(database, result);
+          return {
+            kind: "RESULT" as const,
+            persisted,
+            outcome: result.observation.outcome,
+          };
+        },
         {
           connection: redisConnection(config.redisUrl),
           concurrency,
