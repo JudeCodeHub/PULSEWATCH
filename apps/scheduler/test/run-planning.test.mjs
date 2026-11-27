@@ -13,6 +13,7 @@ test("run planning uses stable identity and advances from prior cadence", async 
         workspaceId: "22222222-2222-4222-8222-222222222222",
         generation: 7,
         nextDueAt: scheduledAt,
+        claimedAt: scheduledAt,
         intervalSeconds: 300,
       },
     ],
@@ -79,6 +80,7 @@ test("dispatch outbox failure aborts the planning transaction", async () => {
         workspaceId: "workspace-id",
         generation: 1,
         nextDueAt: new Date("2026-11-27T00:00:00.000Z"),
+        claimedAt: new Date("2026-11-27T00:00:00.000Z"),
         intervalSeconds: 60,
       },
     ],
@@ -103,7 +105,8 @@ test("planning fails transactionally when the claimed monitor changes", async ()
         id: "monitor-id",
         workspaceId: "workspace-id",
         generation: 1,
-        nextDueAt: new Date(),
+        nextDueAt: new Date("2026-11-27T00:00:00.000Z"),
+        claimedAt: new Date("2026-11-27T00:00:00.000Z"),
         intervalSeconds: 60,
       },
     ],
@@ -114,4 +117,57 @@ test("planning fails transactionally when the claimed monitor changes", async ()
     planDueRuns({ $transaction: async (work) => work(transaction) }),
     /changed while planning/u,
   );
+});
+
+test("runs over one interval late expire as unknown without dispatch bursts", async () => {
+  const writes = {};
+  const scheduledAt = new Date("2026-11-27T00:00:00.000Z");
+  const claimedAt = new Date("2026-11-27T00:05:01.000Z");
+  const transaction = {
+    $queryRaw: async () => [
+      {
+        id: "monitor-id",
+        workspaceId: "workspace-id",
+        generation: 2,
+        nextDueAt: scheduledAt,
+        claimedAt,
+        intervalSeconds: 60,
+      },
+    ],
+    checkRun: {
+      create: async ({ data }) => {
+        writes.run = data;
+        return { id: "run-id", ...data };
+      },
+    },
+    monitor: {
+      updateMany: async ({ data }) => {
+        writes.monitor = data;
+        return { count: 1 };
+      },
+    },
+    checkResult: {
+      create: async ({ data }) => void (writes.result = data),
+    },
+    monitorState: {
+      update: async ({ data }) => void (writes.state = data),
+    },
+    outboxEvent: {
+      create: async () => assert.fail("expired run must not be dispatched"),
+    },
+  };
+
+  const runs = await planDueRuns({
+    $transaction: async (work) => work(transaction),
+  });
+
+  assert.equal(writes.run.state, "EXPIRED");
+  assert.equal(writes.result.outcome, "UNKNOWN");
+  assert.equal(writes.result.safeErrorCode, "RUN_EXPIRED");
+  assert.equal(writes.state.health, "UNKNOWN");
+  assert.equal(
+    writes.monitor.nextDueAt.toISOString(),
+    "2026-11-27T00:06:00.000Z",
+  );
+  assert.equal(runs[0].state, "EXPIRED");
 });
