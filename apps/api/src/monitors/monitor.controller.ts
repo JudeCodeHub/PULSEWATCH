@@ -35,11 +35,16 @@ import {
 } from "./monitor.dto.js";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { MonitorService } from "./monitor.service.js";
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { ManualMonitorTestService } from "./manual-monitor-test.service.js";
 
 @ApiTags("Monitors")
 @Controller("workspaces/:workspaceId/monitors")
 export class MonitorController {
-  constructor(private readonly monitors: MonitorService) {}
+  constructor(
+    private readonly monitors: MonitorService,
+    private readonly manualTests: ManualMonitorTestService,
+  ) {}
 
   @Post()
   @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
@@ -80,6 +85,17 @@ export class MonitorController {
     @Param("monitorId", new ParseUUIDPipe()) monitorId: string,
   ) {
     return this.monitors.detail(workspaceId, monitorId);
+  }
+
+  @Post(":monitorId/test-now")
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_MONITORS)
+  @ApiOperation({ summary: "Run an independent manual monitor test" })
+  testNow(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("monitorId", new ParseUUIDPipe()) monitorId: string,
+  ) {
+    return this.manualTests.testNow(workspaceId, monitorId);
   }
 
   @Patch(":monitorId")

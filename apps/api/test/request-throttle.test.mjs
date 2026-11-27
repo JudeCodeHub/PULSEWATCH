@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   checkRedisLimit,
+  claimRedisCooldown,
   RequestThrottleService,
 } from "../dist/common/request-throttle.service.js";
 
@@ -25,6 +26,22 @@ test("Redis limits reject excess requests and recover after key expiry", async (
   assert.deepEqual(await checkRedisLimit(redis, "read-key", 2), {
     allowed: true,
     retryAfter: 60,
+  });
+});
+
+test("Redis cooldown allows one action until its TTL expires", async () => {
+  const results = [
+    [1, 30_000],
+    [0, 12_001],
+  ];
+  const redis = { eval: async () => results.shift() };
+  assert.deepEqual(await claimRedisCooldown(redis, "monitor", 30_000), {
+    allowed: true,
+    retryAfter: 30,
+  });
+  assert.deepEqual(await claimRedisCooldown(redis, "monitor", 30_000), {
+    allowed: false,
+    retryAfter: 13,
   });
 });
 

@@ -9,6 +9,11 @@ local count = redis.call("INCR", KEYS[1])
 if count == 1 then redis.call("PEXPIRE", KEYS[1], ARGV[1]) end
 return {count, redis.call("PTTL", KEYS[1])}
 `;
+const COOLDOWN_SCRIPT = `
+local created = redis.call("SET", KEYS[1], "1", "PX", ARGV[1], "NX")
+if created then return {1, tonumber(ARGV[1])} end
+return {0, redis.call("PTTL", KEYS[1])}
+`;
 
 type LimitKind = "read" | "write";
 
@@ -36,6 +41,21 @@ export async function checkRedisLimit(
   ];
   return {
     allowed: result[0] <= limit,
+    retryAfter: Math.max(1, Math.ceil(result[1] / 1_000)),
+  };
+}
+
+export async function claimRedisCooldown(
+  redis: Pick<Redis, "eval">,
+  key: string,
+  cooldownMs: number,
+): Promise<{ allowed: boolean; retryAfter: number }> {
+  const result = (await redis.eval(COOLDOWN_SCRIPT, 1, key, cooldownMs)) as [
+    number,
+    number,
+  ];
+  return {
+    allowed: result[0] === 1,
     retryAfter: Math.max(1, Math.ceil(result[1] / 1_000)),
   };
 }
@@ -68,6 +88,19 @@ export class RequestThrottleService implements OnApplicationShutdown {
       this.redis,
       `pulsewatch:rate:${scope}:${identityHash}`,
       limit,
+    );
+  }
+
+  async claimCooldown(scope: string, identity: string, cooldownMs: number) {
+    if (this.redis.status === "wait") await this.redis.connect();
+    const identityHash = createHash("sha256")
+      .update(identity)
+      .digest("hex")
+      .slice(0, 32);
+    return claimRedisCooldown(
+      this.redis,
+      `pulsewatch:cooldown:${scope}:${identityHash}`,
+      cooldownMs,
     );
   }
 
