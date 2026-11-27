@@ -1,9 +1,9 @@
 generator client {
-  provider            = "prisma-client"
-  output              = "../generated/prisma"
-  moduleFormat        = "esm"
+  provider               = "prisma-client"
+  output                 = "../generated/prisma"
+  moduleFormat           = "esm"
   generatedFileExtension = "ts"
-  importFileExtension = "js"
+  importFileExtension    = "js"
 }
 
 datasource db {
@@ -60,6 +60,13 @@ enum CheckOutcome {
   SYSTEM_ERROR
 }
 
+enum CheckFailureCategory {
+  ENDPOINT
+  BLOCKED_TARGET
+  WORKER
+  LOCAL_INFRASTRUCTURE
+}
+
 enum IncidentEventType {
   OPENED
   ACKNOWLEDGED
@@ -74,14 +81,14 @@ enum IncidentVisibility {
 }
 
 model User {
-  id              String         @id @default(uuid()) @db.Uuid
-  normalizedEmail String         @unique(map: "users_normalized_email_key") @map("normalized_email")
-  passwordHash    String         @map("password_hash")
-  verifiedAt      DateTime?      @map("verified_at") @db.Timestamptz(6)
-  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  sessions        Session[]
-  accountTokens   AccountToken[]
-  memberships     Membership[]
+  id                    String          @id @default(uuid()) @db.Uuid
+  normalizedEmail       String          @unique(map: "users_normalized_email_key") @map("normalized_email")
+  passwordHash          String          @map("password_hash")
+  verifiedAt            DateTime?       @map("verified_at") @db.Timestamptz(6)
+  createdAt             DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  sessions              Session[]
+  accountTokens         AccountToken[]
+  memberships           Membership[]
   acknowledgedIncidents Incident[]      @relation("IncidentAcknowledgedBy")
   incidentEvents        IncidentEvent[]
   auditLogs             AuditLog[]
@@ -90,14 +97,14 @@ model User {
 }
 
 model Session {
-  id        String    @id @default(uuid()) @db.Uuid
-  userId    String    @map("user_id") @db.Uuid
-  tokenHash String    @unique(map: "sessions_token_hash_key") @map("token_hash")
-  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
-  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  tokenHash         String    @unique(map: "sessions_token_hash_key") @map("token_hash")
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(6)
   reauthenticatedAt DateTime? @map("reauthenticated_at") @db.Timestamptz(6)
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId], map: "sessions_user_id_idx")
   @@map("sessions")
@@ -229,7 +236,7 @@ model MonitorState {
   activeIncidentId   String?        @map("active_incident_id") @db.Uuid
   version            Int            @default(1)
   monitor            Monitor        @relation(fields: [monitorId], references: [id], onDelete: Cascade)
-  activeIncident     Incident?       @relation("ActiveIncident", fields: [monitorId, activeIncidentId], references: [monitorId, id], onDelete: Restrict)
+  activeIncident     Incident?      @relation("ActiveIncident", fields: [monitorId, activeIncidentId], references: [monitorId, id], onDelete: Restrict)
 
   @@map("monitor_state")
 }
@@ -257,20 +264,21 @@ model CheckRun {
 }
 
 model CheckResult {
-  id            String       @id @default(uuid()) @db.Uuid
-  runId         String       @unique(map: "check_results_run_id_key") @map("run_id") @db.Uuid
-  workspaceId   String       @map("workspace_id") @db.Uuid
-  monitorId     String       @map("monitor_id") @db.Uuid
-  scheduledAt   DateTime     @map("scheduled_at") @db.Timestamptz(6)
-  startedAt     DateTime     @map("started_at") @db.Timestamptz(6)
-  completedAt   DateTime     @map("completed_at") @db.Timestamptz(6)
-  outcome       CheckOutcome
-  statusCode    Int?         @map("status_code")
-  durationMs    Int?         @map("duration_ms")
-  region        String       @db.VarChar(64)
-  safeErrorCode String?      @map("safe_error_code") @db.VarChar(64)
-  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  run           CheckRun     @relation(fields: [runId, workspaceId, monitorId, scheduledAt], references: [id, workspaceId, monitorId, scheduledAt], onDelete: Cascade)
+  id              String                @id @default(uuid()) @db.Uuid
+  runId           String                @unique(map: "check_results_run_id_key") @map("run_id") @db.Uuid
+  workspaceId     String                @map("workspace_id") @db.Uuid
+  monitorId       String                @map("monitor_id") @db.Uuid
+  scheduledAt     DateTime              @map("scheduled_at") @db.Timestamptz(6)
+  startedAt       DateTime              @map("started_at") @db.Timestamptz(6)
+  completedAt     DateTime              @map("completed_at") @db.Timestamptz(6)
+  outcome         CheckOutcome
+  failureCategory CheckFailureCategory? @map("failure_category")
+  statusCode      Int?                  @map("status_code")
+  durationMs      Int?                  @map("duration_ms")
+  region          String                @db.VarChar(64)
+  safeErrorCode   String?               @map("safe_error_code") @db.VarChar(64)
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  run             CheckRun              @relation(fields: [runId, workspaceId, monitorId, scheduledAt], references: [id, workspaceId, monitorId, scheduledAt], onDelete: Cascade)
 
   @@unique([runId, workspaceId, monitorId, scheduledAt], map: "check_results_run_identity_key")
   @@index([monitorId, scheduledAt(sort: Desc)], map: "check_results_monitor_scheduled_idx")
@@ -307,7 +315,7 @@ model Incident {
   monitor           Monitor         @relation(fields: [workspaceId, monitorId], references: [workspaceId, id], onDelete: Restrict)
   acknowledgedBy    User?           @relation("IncidentAcknowledgedBy", fields: [acknowledgedById], references: [id], onDelete: SetNull)
   events            IncidentEvent[]
-  activeForStates   MonitorState[]   @relation("ActiveIncident")
+  activeForStates   MonitorState[]  @relation("ActiveIncident")
 
   @@unique([monitorId, id], map: "incidents_monitor_id_id_key")
   @@index([workspaceId, detectedAt(sort: Desc)], map: "incidents_workspace_detected_idx")
