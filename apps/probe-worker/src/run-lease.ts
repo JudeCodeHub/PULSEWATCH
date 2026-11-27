@@ -198,10 +198,15 @@ export async function withCurrentRunLease<T>(
       SELECT id
       FROM check_runs
       WHERE id = ${lease.runId}::uuid
-        AND state = 'RUNNING'
         AND fencing_token = ${lease.fencingToken}
-        AND lease_until > CURRENT_TIMESTAMP
-        AND completed_at IS NULL
+        AND (
+          (
+            state = 'RUNNING'
+            AND lease_until > CURRENT_TIMESTAMP
+            AND completed_at IS NULL
+          )
+          OR (state = 'COMPLETED' AND completed_at IS NOT NULL)
+        )
       FOR UPDATE
     `;
     if (!current[0]) throw new StaleRunLeaseError();
@@ -212,7 +217,10 @@ export async function withCurrentRunLease<T>(
       FROM check_runs
       WHERE id = ${lease.runId}::uuid
         AND fencing_token = ${lease.fencingToken}
-        AND lease_until > CURRENT_TIMESTAMP
+        AND (
+          lease_until > CURRENT_TIMESTAMP
+          OR (state = 'COMPLETED' AND completed_at IS NOT NULL)
+        )
       FOR UPDATE
     `;
     if (!stillCurrent[0]) throw new StaleRunLeaseError();
