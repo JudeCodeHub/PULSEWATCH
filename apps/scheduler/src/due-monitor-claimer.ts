@@ -12,34 +12,100 @@ export interface DueMonitor {
   intervalSeconds: number;
 }
 
+export interface PlannedRun {
+  id: string;
+  workspaceId: string;
+  monitorId: string;
+  generation: number;
+  scheduledAt: Date;
+}
+
+function validateBatchSize(batchSize: number): void {
+  if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 1_000) {
+    throw new RangeError("Claim batch size must be between 1 and 1000.");
+  }
+}
+
+async function selectDueMonitors(
+  transaction: Parameters<Parameters<DatabaseClient["$transaction"]>[0]>[0],
+  batchSize: number,
+) {
+  return transaction.$queryRaw<DueMonitor[]>`
+    SELECT
+      m.id,
+      m.workspace_id AS "workspaceId",
+      m.generation,
+      m.next_due_at AS "nextDueAt",
+      m.interval_seconds AS "intervalSeconds"
+    FROM monitors AS m
+    INNER JOIN workspaces AS w ON w.id = m.workspace_id
+    WHERE m.enabled = TRUE
+      AND m.deleted_at IS NULL
+      AND w.deleting_at IS NULL
+      AND m.next_due_at IS NOT NULL
+      AND m.next_due_at <= CURRENT_TIMESTAMP
+    ORDER BY m.next_due_at ASC, m.id ASC
+    LIMIT ${batchSize}
+    FOR UPDATE OF m SKIP LOCKED
+  `;
+}
+
 export async function claimDueMonitors(
   database: Pick<DatabaseClient, "$transaction">,
   batchSize = DEFAULT_CLAIM_BATCH_SIZE,
 ): Promise<readonly DueMonitor[]> {
-  if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 1_000) {
-    throw new RangeError("Claim batch size must be between 1 and 1000.");
-  }
-  return database.$transaction(
-    (transaction) =>
-      transaction.$queryRaw<DueMonitor[]>`
-      SELECT
-        m.id,
-        m.workspace_id AS "workspaceId",
-        m.generation,
-        m.next_due_at AS "nextDueAt",
-        m.interval_seconds AS "intervalSeconds"
-      FROM monitors AS m
-      INNER JOIN workspaces AS w ON w.id = m.workspace_id
-      WHERE m.enabled = TRUE
-        AND m.deleted_at IS NULL
-        AND w.deleting_at IS NULL
-        AND m.next_due_at IS NOT NULL
-        AND m.next_due_at <= CURRENT_TIMESTAMP
-      ORDER BY m.next_due_at ASC, m.id ASC
-      LIMIT ${batchSize}
-      FOR UPDATE OF m SKIP LOCKED
-    `,
+  validateBatchSize(batchSize);
+  return database.$transaction((transaction) =>
+    selectDueMonitors(transaction, batchSize),
   );
+}
+
+export async function planDueRuns(
+  database: Pick<DatabaseClient, "$transaction">,
+  batchSize = DEFAULT_CLAIM_BATCH_SIZE,
+): Promise<readonly PlannedRun[]> {
+  validateBatchSize(batchSize);
+  return database.$transaction(async (transaction) => {
+    const monitors = await selectDueMonitors(transaction, batchSize);
+    const planned: PlannedRun[] = [];
+    for (const monitor of monitors) {
+      const run = await transaction.checkRun.create({
+        data: {
+          workspaceId: monitor.workspaceId,
+          monitorId: monitor.id,
+          generation: monitor.generation,
+          scheduledAt: monitor.nextDueAt,
+        },
+        select: {
+          id: true,
+          workspaceId: true,
+          monitorId: true,
+          generation: true,
+          scheduledAt: true,
+        },
+      });
+      const advanced = await transaction.monitor.updateMany({
+        where: {
+          id: monitor.id,
+          workspaceId: monitor.workspaceId,
+          generation: monitor.generation,
+          enabled: true,
+          deletedAt: null,
+          nextDueAt: monitor.nextDueAt,
+        },
+        data: {
+          nextDueAt: new Date(
+            monitor.nextDueAt.getTime() + monitor.intervalSeconds * 1_000,
+          ),
+        },
+      });
+      if (advanced.count !== 1) {
+        throw new Error("Due monitor changed while planning its run.");
+      }
+      planned.push(run);
+    }
+    return planned;
+  });
 }
 
 export interface PollDueMonitorOptions {
