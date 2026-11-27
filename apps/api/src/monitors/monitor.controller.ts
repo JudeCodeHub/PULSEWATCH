@@ -49,6 +49,7 @@ export class MonitorController {
   create(
     @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
     @Body() input: CreateMonitorDto,
+    @Headers("idempotency-key") idempotencyKey: string | undefined,
     @Req() request: WorkspaceRequest,
   ) {
     return this.monitors.create(
@@ -56,6 +57,8 @@ export class MonitorController {
       request.session!.userId,
       input,
       getOrCreateRequestId(request),
+      undefined,
+      idempotencyKey,
     );
   }
 

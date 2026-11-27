@@ -191,6 +191,22 @@ model Monitor {
   @@map("monitors")
 }
 
+model IdempotencyRecord {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorId     String   @map("actor_id") @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  route       String   @db.VarChar(200)
+  key         String   @db.VarChar(255)
+  requestHash String   @map("request_hash") @db.Char(64)
+  response    Json     @db.JsonB
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([actorId, workspaceId, route, key], map: "idempotency_records_scope_key")
+  @@index([expiresAt], map: "idempotency_records_expires_at_idx")
+  @@map("idempotency_records")
+}
+
 model MonitorSecret {
   monitorId        String   @id @map("monitor_id") @db.Uuid
   encryptedHeaders Bytes    @map("encrypted_headers")
