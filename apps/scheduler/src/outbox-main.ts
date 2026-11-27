@@ -37,6 +37,8 @@ async function bootstrap() {
       database,
       deliver: createBullMqRunDelivery(queue),
       signal: controller.signal,
+      observe: (metrics) =>
+        console.info(JSON.stringify({ event: "outbox.backlog", ...metrics })),
     });
   } finally {
     process.off("SIGINT", stop);
