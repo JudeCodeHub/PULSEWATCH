@@ -125,15 +125,16 @@ model AccountToken {
 }
 
 model Workspace {
-  id          String       @id @default(uuid()) @db.Uuid
-  name        String
-  timezone    String       @default("UTC")
-  deletingAt  DateTime?    @map("deleting_at") @db.Timestamptz(6)
-  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  memberships Membership[]
-  invitations Invitation[]
-  monitors    Monitor[]
-  auditLogs   AuditLog[]
+  id                 String              @id @default(uuid()) @db.Uuid
+  name               String
+  timezone           String              @default("UTC")
+  deletingAt         DateTime?           @map("deleting_at") @db.Timestamptz(6)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  memberships        Membership[]
+  invitations        Invitation[]
+  monitors           Monitor[]
+  maintenanceWindows MaintenanceWindow[]
+  auditLogs          AuditLog[]
 
   @@map("workspaces")
 }
@@ -168,34 +169,66 @@ model Invitation {
 }
 
 model Monitor {
-  id                String         @id @default(uuid()) @db.Uuid
-  workspaceId       String         @map("workspace_id") @db.Uuid
-  name              String         @db.VarChar(100)
-  url               String         @db.VarChar(2048)
-  method            MonitorMethod  @default(GET)
-  intervalSeconds   Int            @map("interval_seconds")
-  timeoutMs         Int            @default(10000) @map("timeout_ms")
-  assertions        Json           @default("{\"acceptedStatusRanges\":[{\"from\":200,\"to\":299}]}") @db.JsonB
-  maxLatencyMs      Int?           @map("max_latency_ms")
-  failureThreshold  Int            @default(3) @map("failure_threshold")
-  recoveryThreshold Int            @default(2) @map("recovery_threshold")
-  tags              String[]       @default([])
-  version           Int            @default(1)
-  generation        Int            @default(1)
-  nextDueAt         DateTime?      @map("next_due_at") @db.Timestamptz(6)
-  enabled           Boolean        @default(true)
-  deletedAt         DateTime?      @map("deleted_at") @db.Timestamptz(6)
-  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
-  workspace         Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  secret            MonitorSecret?
-  state             MonitorState?
-  runs              CheckRun[]
-  incidents         Incident[]
+  id                 String               @id @default(uuid()) @db.Uuid
+  workspaceId        String               @map("workspace_id") @db.Uuid
+  name               String               @db.VarChar(100)
+  url                String               @db.VarChar(2048)
+  method             MonitorMethod        @default(GET)
+  intervalSeconds    Int                  @map("interval_seconds")
+  timeoutMs          Int                  @default(10000) @map("timeout_ms")
+  assertions         Json                 @default("{\"acceptedStatusRanges\":[{\"from\":200,\"to\":299}]}") @db.JsonB
+  maxLatencyMs       Int?                 @map("max_latency_ms")
+  failureThreshold   Int                  @default(3) @map("failure_threshold")
+  recoveryThreshold  Int                  @default(2) @map("recovery_threshold")
+  tags               String[]             @default([])
+  version            Int                  @default(1)
+  generation         Int                  @default(1)
+  nextDueAt          DateTime?            @map("next_due_at") @db.Timestamptz(6)
+  enabled            Boolean              @default(true)
+  deletedAt          DateTime?            @map("deleted_at") @db.Timestamptz(6)
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace          Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  secret             MonitorSecret?
+  state              MonitorState?
+  runs               CheckRun[]
+  incidents          Incident[]
+  maintenanceWindows MaintenanceMonitor[]
 
   @@unique([workspaceId, id], map: "monitors_workspace_id_id_key")
   @@index([workspaceId, enabled, nextDueAt], map: "monitors_workspace_schedule_idx")
   @@map("monitors")
+}
+
+model MaintenanceWindow {
+  id          String               @id @default(uuid()) @db.Uuid
+  workspaceId String               @map("workspace_id") @db.Uuid
+  title       String               @db.VarChar(100)
+  description String               @db.VarChar(2000)
+  startsAt    DateTime             @map("starts_at") @db.Timestamptz(6)
+  endsAt      DateTime             @map("ends_at") @db.Timestamptz(6)
+  cancelledAt DateTime?            @map("cancelled_at") @db.Timestamptz(6)
+  version     Int                  @default(1)
+  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace   Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  monitors    MaintenanceMonitor[]
+
+  @@unique([workspaceId, id], map: "maintenance_windows_workspace_id_id_key")
+  @@index([workspaceId, startsAt, endsAt], map: "maintenance_windows_workspace_interval_idx")
+  @@map("maintenance_windows")
+}
+
+model MaintenanceMonitor {
+  maintenanceId String            @map("maintenance_id") @db.Uuid
+  workspaceId   String            @map("workspace_id") @db.Uuid
+  monitorId     String            @map("monitor_id") @db.Uuid
+  maintenance   MaintenanceWindow @relation(fields: [workspaceId, maintenanceId], references: [workspaceId, id], onDelete: Cascade)
+  monitor       Monitor           @relation(fields: [workspaceId, monitorId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@id([maintenanceId, monitorId], map: "maintenance_monitors_pkey")
+  @@index([workspaceId, monitorId], map: "maintenance_monitors_workspace_monitor_idx")
+  @@map("maintenance_monitors")
 }
 
 model IdempotencyRecord {
