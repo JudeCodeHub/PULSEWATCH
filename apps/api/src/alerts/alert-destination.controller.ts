@@ -43,6 +43,9 @@ import { AlertDestinationManagementService } from "./alert-destination-managemen
 // Runtime import is required for Nest dependency injection.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { AlertSubscriptionService } from "./alert-subscription.service.js";
+// Runtime import is required for Nest dependency injection.
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { AlertDestinationTestService } from "./alert-destination-test.service.js";
 
 @ApiTags("Alert destinations")
 @Controller("workspaces/:workspaceId/alert-destinations")
@@ -52,6 +55,7 @@ export class AlertDestinationController {
     private readonly webhookDestinations: WebhookDestinationService,
     private readonly destinationManagement: AlertDestinationManagementService,
     private readonly subscriptions: AlertSubscriptionService,
+    private readonly destinationTests: AlertDestinationTestService,
   ) {}
 
   @Get()
@@ -171,6 +175,23 @@ export class AlertDestinationController {
       destinationId,
       request.session!.userId,
       input,
+      getOrCreateRequestId(request),
+    );
+  }
+
+  @Post(":destinationId/test")
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_CONFIGURATION)
+  @ApiOperation({ summary: "Send a throttled destination test" })
+  testDestination(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("destinationId", new ParseUUIDPipe()) destinationId: string,
+    @Req() request: WorkspaceRequest,
+  ) {
+    return this.destinationTests.test(
+      workspaceId,
+      destinationId,
+      request.session!.userId,
       getOrCreateRequestId(request),
     );
   }
