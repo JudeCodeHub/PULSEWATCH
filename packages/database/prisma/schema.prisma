@@ -469,6 +469,9 @@ model NotificationDelivery {
   nextAttemptAt  DateTime                   @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
   attemptCount   Int                        @default(0) @map("attempt_count")
   terminalReason String?                    @map("terminal_reason") @db.VarChar(64)
+  claimToken     String?                    @unique(map: "notification_deliveries_claim_token_key") @map("claim_token") @db.Uuid
+  claimedAt      DateTime?                  @map("claimed_at") @db.Timestamptz(6)
+  claimExpiresAt DateTime?                  @map("claim_expires_at") @db.Timestamptz(6)
   createdAt      DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(6)
   workspace      Workspace                  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -477,7 +480,7 @@ model NotificationDelivery {
   attempts       DeliveryAttempt[]
 
   @@unique([eventId, destinationId], map: "notification_deliveries_event_destination_key")
-  @@index([status, nextAttemptAt], map: "notification_deliveries_status_retry_idx")
+  @@index([status, nextAttemptAt, claimExpiresAt], map: "notification_deliveries_status_retry_idx")
   @@map("notification_deliveries")
 }
 
