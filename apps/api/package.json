@@ -11,6 +11,10 @@
     "./email-provider": {
       "types": "./src/auth/account-email-outbox.ts",
       "import": "./dist/auth/account-email-outbox.js"
+    },
+    "./webhook-connector": {
+      "types": "./src/alerts/webhook-connector.ts",
+      "import": "./dist/alerts/webhook-connector.js"
     }
   },
   "scripts": {
