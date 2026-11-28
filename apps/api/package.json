@@ -15,6 +15,7 @@
     "build": "pnpm --workspace-root build:shared && nest build",
     "benchmark:password": "node scripts/benchmark-password-hashing.mjs",
     "dispatch:account-email": "node dist/email-outbox-runner.js",
+    "materialize:notifications": "node dist/notification-outbox-runner.js",
     "start": "node dist/main.js",
     "test:smoke": "node --test test/*.test.mjs"
   },
