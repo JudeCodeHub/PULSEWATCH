@@ -1,0 +1,73 @@
+import { randomUUID } from "node:crypto";
+import type { DatabaseClient } from "@pulsewatch/database";
+
+export const DELIVERY_CLAIM_TTL_MS = 60_000;
+
+export interface ClaimedDelivery {
+  id: string;
+  workspaceId: string;
+  eventId: string;
+  destinationId: string;
+  attemptCount: number;
+  claimToken: string;
+  claimedAt: Date;
+  claimExpiresAt: Date;
+}
+
+export async function claimNextDelivery(
+  database: DatabaseClient,
+  now = new Date(),
+  claimToken = randomUUID(),
+): Promise<ClaimedDelivery | null> {
+  const claimExpiresAt = new Date(now.getTime() + DELIVERY_CLAIM_TTL_MS);
+  const claimed = await database.$queryRaw<ClaimedDelivery[]>`
+    WITH candidate AS (
+      SELECT delivery.id
+      FROM notification_deliveries AS delivery
+      WHERE delivery.status IN ('PENDING', 'RETRYING')
+        AND delivery.next_attempt_at <= ${now}
+        AND (
+          delivery.claim_expires_at IS NULL
+          OR delivery.claim_expires_at <= ${now}
+        )
+      ORDER BY delivery.next_attempt_at ASC, delivery.created_at ASC, delivery.id ASC
+      FOR UPDATE SKIP LOCKED
+      LIMIT 1
+    )
+    UPDATE notification_deliveries AS delivery
+    SET claim_token = ${claimToken}::uuid,
+        claimed_at = ${now},
+        claim_expires_at = ${claimExpiresAt},
+        updated_at = ${now}
+    FROM candidate
+    WHERE delivery.id = candidate.id
+    RETURNING
+      delivery.id,
+      delivery.workspace_id AS "workspaceId",
+      delivery.event_id AS "eventId",
+      delivery.destination_id AS "destinationId",
+      delivery.attempt_count AS "attemptCount",
+      delivery.claim_token AS "claimToken",
+      delivery.claimed_at AS "claimedAt",
+      delivery.claim_expires_at AS "claimExpiresAt"
+  `;
+  return claimed[0] ?? null;
+}
+
+export async function releaseDeliveryClaim(
+  database: DatabaseClient,
+  claim: Pick<ClaimedDelivery, "id" | "claimToken">,
+  retryAt: Date,
+): Promise<boolean> {
+  const released = await database.notificationDelivery.updateMany({
+    where: { id: claim.id, claimToken: claim.claimToken },
+    data: {
+      status: "RETRYING",
+      nextAttemptAt: retryAt,
+      claimToken: null,
+      claimedAt: null,
+      claimExpiresAt: null,
+    },
+  });
+  return released.count === 1;
+}

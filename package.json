@@ -29,7 +29,9 @@
     "start:scheduler": "pnpm --filter @pulsewatch/scheduler start",
     "start:outbox": "pnpm --filter @pulsewatch/scheduler start:outbox",
     "build:probe-worker": "pnpm --filter @pulsewatch/probe-worker build",
-    "start:probe-worker": "pnpm --filter @pulsewatch/probe-worker start"
+    "start:probe-worker": "pnpm --filter @pulsewatch/probe-worker start",
+    "build:notification-worker": "pnpm --filter @pulsewatch/notification-worker build",
+    "start:notification-worker": "pnpm --filter @pulsewatch/notification-worker start"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
