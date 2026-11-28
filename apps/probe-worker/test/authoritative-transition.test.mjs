@@ -25,6 +25,7 @@ test("authoritative result commit applies the threshold transition once", async 
           },
         ];
       }
+      if (sql.includes("FROM maintenance_windows")) return [];
       return [{ id: runId }];
     },
     checkRun: {

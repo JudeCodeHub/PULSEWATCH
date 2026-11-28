@@ -113,6 +113,33 @@ export async function applyEndpointResult(
   const current = states[0];
   if (!current) return false;
 
+  const maintenance = await transaction.$queryRaw<Array<{ id: string }>>`
+    SELECT window.id
+    FROM maintenance_windows AS window
+    INNER JOIN maintenance_monitors AS link
+      ON link.workspace_id = window.workspace_id
+      AND link.maintenance_id = window.id
+    WHERE window.workspace_id = ${run.workspaceId}::uuid
+      AND link.monitor_id = ${run.monitorId}::uuid
+      AND window.cancelled_at IS NULL
+      AND window.starts_at <= ${run.scheduledAt}
+      AND window.ends_at > ${run.scheduledAt}
+    ORDER BY window.starts_at ASC, window.id ASC
+    LIMIT 1
+    FOR SHARE OF window, link
+  `;
+  if (maintenance[0]) {
+    await transaction.monitorState.update({
+      where: { monitorId: run.monitorId },
+      data: {
+        lastScheduledAt: run.scheduledAt,
+        lastResultAt: observation.completedAt,
+        version: { increment: 1 },
+      },
+    });
+    return true;
+  }
+
   const monitoringUnknown =
     observation.outcome === "SYSTEM_ERROR" ||
     observation.outcome === "SKIPPED" ||
