@@ -1,6 +1,28 @@
 import { ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform } from "class-transformer";
-import { IsIn, IsInt, IsOptional, IsUUID, Max, Min } from "class-validator";
+import {
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+} from "class-validator";
+
+export function sanitizeIncidentText(value: unknown): unknown {
+  return typeof value === "string"
+    ? Array.from(value.replaceAll("\r\n", "\n").replaceAll("\r", "\n"))
+        .filter((character) => {
+          const code = character.codePointAt(0) ?? 0;
+          return code === 9 || code === 10 || (code >= 32 && code !== 127);
+        })
+        .join("")
+        .trim()
+    : value;
+}
 
 export class IncidentListQueryDto {
   @ApiPropertyOptional({ enum: ["active", "resolved"] })
@@ -37,4 +59,12 @@ export class IncidentDetailQueryDto {
   @IsOptional()
   @IsUUID()
   checksCursor?: string;
+}
+
+export class CreateIncidentUpdateDto {
+  @Transform(({ value }: { value: unknown }) => sanitizeIncidentText(value))
+  @IsString()
+  @MinLength(1)
+  @MaxLength(2000)
+  text!: string;
 }

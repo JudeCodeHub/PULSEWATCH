@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import type { Prisma } from "@pulsewatch/database";
 // Runtime import is required for Nest dependency injection.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
@@ -7,6 +11,7 @@ import type {
   IncidentDetailQueryDto,
   IncidentListQueryDto,
 } from "./incident.dto.js";
+import { sanitizeIncidentText } from "./incident.dto.js";
 
 @Injectable()
 export class IncidentService {
@@ -128,4 +133,137 @@ export class IncidentService {
       },
     };
   }
+
+  async acknowledge(
+    workspaceId: string,
+    incidentId: string,
+    actorId: string,
+    now = new Date(),
+  ) {
+    return this.database.db.$transaction(async (transaction) => {
+      const rows = await transaction.$queryRaw<
+        Array<{
+          id: string;
+          acknowledgedAt: Date | null;
+          acknowledgedById: string | null;
+        }>
+      >`
+        SELECT
+          id,
+          acknowledged_at AS "acknowledgedAt",
+          acknowledged_by_id AS "acknowledgedById"
+        FROM incidents
+        WHERE id = ${incidentId}::uuid
+          AND workspace_id = ${workspaceId}::uuid
+        FOR UPDATE
+      `;
+      const incident = rows[0];
+      if (!incident) throw incidentNotFound();
+      if (incident.acknowledgedAt) {
+        return { ...incident, alreadyAcknowledged: true, event: null };
+      }
+      const event = await this.appendPrivateEvent(
+        transaction,
+        incidentId,
+        actorId,
+        "ACKNOWLEDGED",
+        null,
+        now,
+      );
+      await transaction.incident.update({
+        where: { id: incidentId },
+        data: { acknowledgedAt: now, acknowledgedById: actorId },
+      });
+      return {
+        id: incidentId,
+        acknowledgedAt: now,
+        acknowledgedById: actorId,
+        alreadyAcknowledged: false,
+        event,
+      };
+    });
+  }
+
+  async addPrivateUpdate(
+    workspaceId: string,
+    incidentId: string,
+    actorId: string,
+    text: string,
+    now = new Date(),
+  ) {
+    const sanitized = sanitizeIncidentText(text);
+    if (
+      typeof sanitized !== "string" ||
+      sanitized.length < 1 ||
+      sanitized.length > 2000
+    ) {
+      throw new BadRequestException({
+        code: "INVALID_INCIDENT_UPDATE",
+        message:
+          "Incident update text must contain between 1 and 2000 characters.",
+      });
+    }
+    return this.database.db.$transaction(async (transaction) => {
+      const rows = await transaction.$queryRaw<Array<{ id: string }>>`
+        SELECT id
+        FROM incidents
+        WHERE id = ${incidentId}::uuid
+          AND workspace_id = ${workspaceId}::uuid
+        FOR UPDATE
+      `;
+      if (!rows[0]) throw incidentNotFound();
+      return this.appendPrivateEvent(
+        transaction,
+        incidentId,
+        actorId,
+        "UPDATE",
+        sanitized,
+        now,
+      );
+    });
+  }
+
+  private async appendPrivateEvent(
+    transaction: Parameters<
+      Parameters<DatabaseService["db"]["$transaction"]>[0]
+    >[0],
+    incidentId: string,
+    actorId: string,
+    type: "ACKNOWLEDGED" | "UPDATE",
+    text: string | null,
+    createdAt: Date,
+  ) {
+    const latest = await transaction.incidentEvent.findFirst({
+      where: { incidentId },
+      orderBy: { sequence: "desc" },
+      select: { sequence: true },
+    });
+    return transaction.incidentEvent.create({
+      data: {
+        incidentId,
+        actorId,
+        type,
+        visibility: "PRIVATE",
+        text,
+        sequence: (latest?.sequence ?? 0) + 1,
+        createdAt,
+      },
+      select: {
+        id: true,
+        type: true,
+        actorId: true,
+        visibility: true,
+        text: true,
+        sequence: true,
+        createdAt: true,
+      },
+    });
+  }
+}
+
+function incidentNotFound() {
+  return new NotFoundException({
+    code: "RESOURCE_NOT_FOUND",
+    message: "Resource not found.",
+  });
 }
