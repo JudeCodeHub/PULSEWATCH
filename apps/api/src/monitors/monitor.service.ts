@@ -272,7 +272,7 @@ export class MonitorService {
     };
   }
 
-  async detail(workspaceId: string, monitorId: string) {
+  async detail(workspaceId: string, monitorId: string, now = new Date()) {
     const row = await this.database.db.monitor.findFirst({
       where: { id: monitorId, workspaceId, deletedAt: null },
       select: {
@@ -303,11 +303,31 @@ export class MonitorService {
         message: "Resource not found.",
       });
     }
+    const activeMaintenance = await this.database.db.maintenanceWindow.findMany(
+      {
+        where: {
+          workspaceId,
+          cancelledAt: null,
+          startsAt: { lte: now },
+          endsAt: { gt: now },
+          monitors: { some: { workspaceId, monitorId } },
+        },
+        orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          startsAt: true,
+          endsAt: true,
+        },
+      },
+    );
     const { secret, ...monitor } = row;
     return {
       ...monitor,
       hasCustomHeaders: Boolean(secret),
       headerKeyVersion: secret?.keyVersion ?? null,
+      maintenance: { active: activeMaintenance },
     };
   }
 

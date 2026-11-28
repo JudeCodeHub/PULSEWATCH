@@ -45,9 +45,24 @@ test("monitor detail uses workspace and monitor identifiers without ciphertext",
           return { id: "monitor-a", workspaceId: "workspace-a", secret: null };
         },
       },
+      maintenanceWindow: {
+        findMany: async () => [
+          {
+            id: "maintenance-a",
+            title: "Upgrade",
+            description: "Planned",
+            startsAt: new Date("2026-01-01T00:00:00.000Z"),
+            endsAt: new Date("2026-01-01T01:00:00.000Z"),
+          },
+        ],
+      },
     },
   });
-  const result = await service.detail("workspace-a", "monitor-a");
+  const result = await service.detail(
+    "workspace-a",
+    "monitor-a",
+    new Date("2026-01-01T00:30:00.000Z"),
+  );
   assert.deepEqual(query.where, {
     id: "monitor-a",
     workspaceId: "workspace-a",
@@ -55,5 +70,7 @@ test("monitor detail uses workspace and monitor identifiers without ciphertext",
   });
   assert.deepEqual(query.select.secret, { select: { keyVersion: true } });
   assert.equal(result.hasCustomHeaders, false);
+  assert.equal(result.maintenance.active[0].id, "maintenance-a");
+  assert.equal(result.state, undefined);
   assert.equal("encryptedHeaders" in result, false);
 });

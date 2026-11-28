@@ -119,8 +119,24 @@ export class MaintenanceService {
   }
 
   async list(workspaceId: string, query: MaintenanceListQueryDto) {
+    const from = query.from ? new Date(query.from) : undefined;
+    const to = query.to ? new Date(query.to) : undefined;
+    if (
+      (from && !Number.isFinite(from.getTime())) ||
+      (to && !Number.isFinite(to.getTime())) ||
+      (from && to && to <= from)
+    ) {
+      throw invalidInterval();
+    }
     const rows = await this.database.db.maintenanceWindow.findMany({
-      where: { workspaceId },
+      where: {
+        workspaceId,
+        ...(query.monitorId
+          ? { monitors: { some: { monitorId: query.monitorId, workspaceId } } }
+          : {}),
+        ...(from ? { endsAt: { gt: from } } : {}),
+        ...(to ? { startsAt: { lt: to } } : {}),
+      },
       orderBy: [{ startsAt: "desc" }, { id: "desc" }],
       take: query.limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
