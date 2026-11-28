@@ -104,6 +104,19 @@ export class AlertDestinationManagementService {
         if (updated.count !== 1) {
           throw new NotFoundException("Destination not found.");
         }
+        if (input.enabled === false) {
+          await transaction.notificationDelivery.updateMany({
+            where: {
+              workspaceId,
+              destinationId,
+              status: { in: ["PENDING", "RETRYING"] },
+            },
+            data: {
+              status: "SUPPRESSED",
+              terminalReason: "DESTINATION_DISABLED",
+            },
+          });
+        }
         await appendAuditEvent(transaction, {
           workspaceId,
           actorId,
@@ -141,6 +154,17 @@ export class AlertDestinationManagementService {
       if (deleted.count !== 1) {
         throw new NotFoundException("Destination not found.");
       }
+      await transaction.notificationDelivery.updateMany({
+        where: {
+          workspaceId,
+          destinationId,
+          status: { in: ["PENDING", "RETRYING"] },
+        },
+        data: {
+          status: "SUPPRESSED",
+          terminalReason: "DESTINATION_DELETED",
+        },
+      });
       await appendAuditEvent(transaction, {
         workspaceId,
         actorId,
