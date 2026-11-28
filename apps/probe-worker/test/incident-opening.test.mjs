@@ -115,6 +115,10 @@ test("the threshold failure opens one incident under the state lock", async () =
     writes.destinationQuery.where.subscriptions.some.incidentOpened,
     true,
   );
+  assert.deepEqual(writes.destinationQuery.where.OR, [
+    { type: "WEBHOOK" },
+    { type: "EMAIL", verifiedAt: { not: null } },
+  ]);
 });
 
 test("the confirming success resolves the active incident", async () => {

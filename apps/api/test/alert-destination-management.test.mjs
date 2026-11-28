@@ -41,6 +41,71 @@ test("destination creation locks the workspace before enforcing its quota", asyn
   assert.deepEqual(calls, ["lock", "count"]);
 });
 
+test("concurrent destination creation cannot race past the workspace quota", async () => {
+  let count = 4;
+  let release = Promise.resolve();
+  const database = {
+    db: {
+      $transaction: async (work) => {
+        const previous = release;
+        let unlock;
+        release = new Promise((resolve) => void (unlock = resolve));
+        await previous;
+        try {
+          return await work({
+            $executeRaw: async () => undefined,
+            alertDestination: {
+              count: async () => count,
+              create: async ({ data }) => {
+                count += 1;
+                return {
+                  id: data.id,
+                  name: data.name,
+                  type: "EMAIL",
+                  enabled: true,
+                  verifiedAt: null,
+                  version: 1,
+                  createdAt: new Date(),
+                };
+              },
+            },
+            destinationVerificationToken: {
+              create: async () => ({ id: crypto.randomUUID() }),
+            },
+            outboxEvent: { create: async () => ({ id: crypto.randomUUID() }) },
+            auditLog: { create: async () => ({ id: crypto.randomUUID() }) },
+          });
+        } finally {
+          unlock();
+        }
+      },
+    },
+  };
+  const service = new EmailDestinationService(database);
+  const results = await Promise.allSettled([
+    service.create(
+      workspaceId,
+      "actor-id",
+      "Fifth",
+      "fifth@example.com",
+      "request-1",
+    ),
+    service.create(
+      workspaceId,
+      "actor-id",
+      "Sixth",
+      "sixth@example.com",
+      "request-2",
+    ),
+  ]);
+  assert.equal(
+    results.filter(({ status }) => status === "fulfilled").length,
+    1,
+  );
+  assert.equal(results.filter(({ status }) => status === "rejected").length, 1);
+  assert.equal(count, 5);
+});
+
 test("destination updates are tenant scoped and audited", async () => {
   let update;
   let audit;

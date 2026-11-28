@@ -52,8 +52,8 @@ test("a committed intent creates one delivery per snapshotted destination", asyn
         },
         {
           id: payload.destinationSnapshot[1].destinationId,
-          enabled: false,
-          deletedAt: null,
+          enabled: true,
+          deletedAt: now,
         },
       ],
     },
@@ -81,7 +81,7 @@ test("a committed intent creates one delivery per snapshotted destination", asyn
   assert.equal(deliveries.data.length, 2);
   assert.equal(deliveries.data[0].status, "PENDING");
   assert.equal(deliveries.data[1].status, "SUPPRESSED");
-  assert.equal(deliveries.data[1].terminalReason, "DESTINATION_DISABLED");
+  assert.equal(deliveries.data[1].terminalReason, "DESTINATION_DELETED");
   assert.equal(deliveries.skipDuplicates, true);
   assert.equal(dispatched.data.dispatchedAt, now);
 });
@@ -109,4 +109,61 @@ test("an empty notification outbox is reported without writes", async () => {
     outboxEvent: { findFirst: async () => null },
   };
   assert.equal(await materializeNextNotificationIntent(database, now), false);
+});
+
+test("repeated materialization remains idempotent", async () => {
+  const deliveryKeys = new Set();
+  let inserted = 0;
+  const transaction = {
+    $queryRaw: async () => [
+      {
+        id: "66666666-6666-4666-8666-666666666666",
+        kind: "incident.notification.opened",
+        payload: {
+          ...payload,
+          destinationSnapshot: [payload.destinationSnapshot[0]],
+        },
+      },
+    ],
+    notificationEvent: {
+      upsert: async () => ({
+        id: "77777777-7777-4777-8777-777777777777",
+      }),
+    },
+    alertDestination: {
+      findMany: async () => [
+        {
+          id: payload.destinationSnapshot[0].destinationId,
+          enabled: true,
+          deletedAt: null,
+        },
+      ],
+    },
+    notificationDelivery: {
+      createMany: async ({ data, skipDuplicates }) => {
+        assert.equal(skipDuplicates, true);
+        for (const delivery of data) {
+          const key = `${delivery.eventId}:${delivery.destinationId}`;
+          if (!deliveryKeys.has(key)) {
+            deliveryKeys.add(key);
+            inserted += 1;
+          }
+        }
+        return { count: inserted };
+      },
+    },
+    outboxEvent: { updateMany: async () => ({ count: 1 }) },
+  };
+  const database = {
+    outboxEvent: {
+      findFirst: async () => ({
+        id: "66666666-6666-4666-8666-666666666666",
+      }),
+    },
+    $transaction: async (work) => work(transaction),
+  };
+  await materializeNextNotificationIntent(database, now);
+  await materializeNextNotificationIntent(database, now);
+  assert.equal(deliveryKeys.size, 1);
+  assert.equal(inserted, 1);
 });
