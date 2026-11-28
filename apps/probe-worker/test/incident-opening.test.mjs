@@ -19,7 +19,13 @@ const stateQueries =
   };
 
 test("the threshold failure opens one incident under the state lock", async () => {
-  const writes = { incident: null, state: null, events: [], outbox: null };
+  const writes = {
+    incident: null,
+    state: null,
+    events: [],
+    outbox: null,
+    destinationQuery: null,
+  };
   const transaction = {
     $queryRaw: stateQueries({
       health: "SUSPECTED_FAILURE",
@@ -51,6 +57,12 @@ test("the threshold failure opens one incident under the state lock", async () =
           id: "55555555-5555-4555-8555-555555555555",
           sequence: input.data.sequence,
         };
+      },
+    },
+    alertDestination: {
+      findMany: async (input) => {
+        writes.destinationQuery = input;
+        return [{ id: "destination-at-transition", type: "EMAIL", version: 3 }];
       },
     },
     outboxEvent: {
@@ -92,6 +104,17 @@ test("the threshold failure opens one incident under the state lock", async () =
     writes.outbox.data.payload.transitionScheduledAt,
     run.scheduledAt.toISOString(),
   );
+  assert.deepEqual(writes.outbox.data.payload.destinationSnapshot, [
+    {
+      destinationId: "destination-at-transition",
+      destinationType: "EMAIL",
+      destinationVersion: 3,
+    },
+  ]);
+  assert.equal(
+    writes.destinationQuery.where.subscriptions.some.incidentOpened,
+    true,
+  );
 });
 
 test("the confirming success resolves the active incident", async () => {
@@ -119,6 +142,7 @@ test("the confirming success resolves the active incident", async () => {
         };
       },
     },
+    alertDestination: { findMany: async () => [] },
     outboxEvent: {
       create: async (input) => void (writes.outbox = input),
     },

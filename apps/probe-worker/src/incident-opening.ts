@@ -68,6 +68,25 @@ async function writeNotificationIntent(
   type: "OPENED" | "RESOLVED",
   occurredAt: Date,
 ) {
+  const destinations = await transaction.alertDestination.findMany({
+    where: {
+      workspaceId: run.workspaceId,
+      enabled: true,
+      deletedAt: null,
+      OR: [{ type: "WEBHOOK" }, { type: "EMAIL", verifiedAt: { not: null } }],
+      subscriptions: {
+        some: {
+          workspaceId: run.workspaceId,
+          OR: [{ allMonitors: true }, { monitorId: run.monitorId }],
+          ...(type === "OPENED"
+            ? { incidentOpened: true }
+            : { incidentResolved: true }),
+        },
+      },
+    },
+    orderBy: { id: "asc" },
+    select: { id: true, type: true, version: true },
+  });
   await transaction.outboxEvent.create({
     data: {
       kind: `incident.notification.${type.toLowerCase()}`,
@@ -82,6 +101,11 @@ async function writeNotificationIntent(
         occurredAt: occurredAt.toISOString(),
         transitionScheduledAt: run.scheduledAt.toISOString(),
         notificationEligibility: "ELIGIBLE_AT_TRANSITION",
+        destinationSnapshot: destinations.map((destination) => ({
+          destinationId: destination.id,
+          destinationType: destination.type,
+          destinationVersion: destination.version,
+        })),
         payloadVersion: 1,
       },
     },

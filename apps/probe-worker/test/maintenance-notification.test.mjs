@@ -51,6 +51,7 @@ test("a transition intent remains eligible when maintenance starts later", async
         sequence: data.sequence,
       }),
     },
+    alertDestination: { findMany: async () => [] },
     outboxEvent: {
       create: async (input) => void (outbox = structuredClone(input)),
     },

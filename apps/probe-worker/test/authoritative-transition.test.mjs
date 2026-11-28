@@ -65,6 +65,7 @@ test("authoritative result commit applies the threshold transition once", async 
         };
       },
     },
+    alertDestination: { findMany: async () => [] },
     outboxEvent: {
       create: async () => void (effects.outbox += 1),
     },

@@ -44,6 +44,7 @@ test("destination creation locks the workspace before enforcing its quota", asyn
 test("destination updates are tenant scoped and audited", async () => {
   let update;
   let audit;
+  let suppression;
   const encrypted = encryptMonitorHeaders(
     { email: "alerts@example.com" },
     `alert-destination:${workspaceId}:destination-id`,
@@ -70,6 +71,12 @@ test("destination updates are tenant scoped and audited", async () => {
               keyVersion: encrypted.keyVersion,
             }),
           },
+          notificationDelivery: {
+            updateMany: async (input) => {
+              suppression = input;
+              return { count: 2 };
+            },
+          },
           auditLog: { create: async (input) => void (audit = input) },
         }),
     },
@@ -85,10 +92,14 @@ test("destination updates are tenant scoped and audited", async () => {
   assert.deepEqual(update.data.version, { increment: 1 });
   assert.ok(audit);
   assert.equal(result.emailMasked, "a***@example.com");
+  assert.deepEqual(suppression.where.status.in, ["PENDING", "RETRYING"]);
+  assert.equal(suppression.data.status, "SUPPRESSED");
+  assert.equal(suppression.data.terminalReason, "DESTINATION_DISABLED");
 });
 
 test("destination deletion is soft, disabled, and tenant scoped", async () => {
   let update;
+  let suppression;
   const service = new AlertDestinationManagementService({
     db: {
       $transaction: async (work) =>
@@ -97,6 +108,12 @@ test("destination deletion is soft, disabled, and tenant scoped", async () => {
             updateMany: async (input) => {
               update = input;
               return { count: 1 };
+            },
+          },
+          notificationDelivery: {
+            updateMany: async (input) => {
+              suppression = input;
+              return { count: 2 };
             },
           },
           auditLog: { create: async () => ({ id: "audit-id" }) },
@@ -116,4 +133,6 @@ test("destination deletion is soft, disabled, and tenant scoped", async () => {
   assert.equal(update.where.workspaceId, workspaceId);
   assert.equal(update.data.enabled, false);
   assert.equal(update.data.deletedAt.toISOString(), "2026-01-01T00:00:00.000Z");
+  assert.equal(suppression.data.status, "SUPPRESSED");
+  assert.equal(suppression.data.terminalReason, "DESTINATION_DELETED");
 });
