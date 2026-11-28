@@ -2,7 +2,11 @@ import { createConnection } from "node:net";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import type { DatabaseClient } from "@pulsewatch/database";
 
-const EVENT_KINDS = ["account.verify-email", "account.reset-password"];
+const EVENT_KINDS = [
+  "account.verify-email",
+  "account.reset-password",
+  "destination.verify-email",
+];
 const MAX_RETRY_DELAY_MS = 60 * 60 * 1_000;
 
 interface VerificationEmailPayload {
@@ -102,8 +106,13 @@ export async function dispatchNextAccountEmail(
     const payload = verificationPayload(event.payload);
     const token = decryptAccountEmailToken(payload, encodedKey);
     const isReset = event.kind === "account.reset-password";
+    const isDestination = event.kind === "destination.verify-email";
     const actionUrl = new URL(
-      isReset ? "/reset-password" : "/verify-email",
+      isReset
+        ? "/reset-password"
+        : isDestination
+          ? "/verify-destination"
+          : "/verify-email",
       webOrigin,
     );
     actionUrl.searchParams.set("token", token);
@@ -111,8 +120,10 @@ export async function dispatchNextAccountEmail(
       to: payload.to,
       subject: isReset
         ? "Reset your PulseWatch password"
-        : "Verify your PulseWatch account",
-      text: `${isReset ? "Reset your PulseWatch password" : "Verify your PulseWatch account"}: ${actionUrl.toString()}\n\nThis link expires at ${payload.expiresAt}.`,
+        : isDestination
+          ? "Verify your PulseWatch alert destination"
+          : "Verify your PulseWatch account",
+      text: `${isReset ? "Reset your PulseWatch password" : isDestination ? "Verify your PulseWatch alert destination" : "Verify your PulseWatch account"}: ${actionUrl.toString()}\n\nThis link expires at ${payload.expiresAt}.`,
     });
     await database.outboxEvent.updateMany({
       where: { id: event.id, dispatchedAt: null },
