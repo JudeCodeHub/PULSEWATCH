@@ -1,0 +1,146 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { appendAuditEvent } from "../audit/audit-event.js";
+// Runtime import is required for Nest dependency injection.
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { DatabaseService } from "../database/database.service.js";
+import {
+  decryptMonitorHeaders,
+  encryptMonitorHeaders,
+} from "../monitors/monitor-secret.js";
+import {
+  canonicalizeMonitorTarget,
+  MonitorUrlPolicyError,
+} from "../monitors/monitor-validation.js";
+
+const invalidWebhookUrl = {
+  code: "INVALID_WEBHOOK_URL",
+  message:
+    "Webhook URL must use HTTPS on port 443 and contain no credentials or fragment.",
+} as const;
+
+export function canonicalizeWebhookUrl(value: string): string {
+  try {
+    const canonical = canonicalizeMonitorTarget(value);
+    const url = new URL(canonical);
+    if (url.protocol !== "https:" || (url.port && url.port !== "443")) {
+      throw new MonitorUrlPolicyError();
+    }
+    return canonical;
+  } catch {
+    throw new BadRequestException(invalidWebhookUrl);
+  }
+}
+
+export function maskWebhookUrl(value: string): string {
+  const url = new URL(value);
+  for (const key of new Set(url.searchParams.keys())) {
+    url.searchParams.set(key, "***");
+  }
+  return url.toString();
+}
+
+@Injectable()
+export class WebhookDestinationService {
+  constructor(private readonly database: DatabaseService) {}
+
+  async create(
+    workspaceId: string,
+    actorId: string,
+    name: string,
+    inputUrl: string,
+    requestId: string,
+  ) {
+    const url = canonicalizeWebhookUrl(inputUrl);
+    const destinationId = randomUUID();
+    const signingSecret = randomBytes(32).toString("base64url");
+    const encrypted = encryptMonitorHeaders(
+      { url, signingSecret },
+      `alert-destination:${workspaceId}:${destinationId}`,
+    );
+    const destination = await this.database.db.$transaction(
+      async (transaction) => {
+        const created = await transaction.alertDestination.create({
+          data: {
+            id: destinationId,
+            workspaceId,
+            type: "WEBHOOK",
+            name: name.trim(),
+            encryptedConfig: new Uint8Array(encrypted.ciphertext),
+            keyVersion: encrypted.keyVersion,
+            verifiedAt: null,
+          },
+          select: {
+            id: true,
+            name: true,
+            type: true,
+            enabled: true,
+            verifiedAt: true,
+            version: true,
+            createdAt: true,
+          },
+        });
+        await appendAuditEvent(transaction, {
+          workspaceId,
+          actorId,
+          action: "alert_destination.webhook_created",
+          resourceType: "alert_destination",
+          resourceId: destinationId,
+          changedFields: ["name", "url", "signingSecret", "type"],
+          requestId,
+        });
+        return created;
+      },
+    );
+    return {
+      ...destination,
+      urlMasked: maskWebhookUrl(url),
+      hasSigningSecret: true,
+    };
+  }
+
+  async get(workspaceId: string, destinationId: string) {
+    const destination = await this.database.db.alertDestination.findFirst({
+      where: {
+        id: destinationId,
+        workspaceId,
+        type: "WEBHOOK",
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        name: true,
+        type: true,
+        enabled: true,
+        verifiedAt: true,
+        version: true,
+        createdAt: true,
+        updatedAt: true,
+        encryptedConfig: true,
+        keyVersion: true,
+      },
+    });
+    if (!destination) throw new NotFoundException("Destination not found.");
+    const config = decryptMonitorHeaders(
+      destination.encryptedConfig,
+      destination.keyVersion,
+      `alert-destination:${workspaceId}:${destinationId}`,
+    );
+    return {
+      id: destination.id,
+      name: destination.name,
+      type: destination.type,
+      enabled: destination.enabled,
+      verifiedAt: destination.verifiedAt,
+      version: destination.version,
+      createdAt: destination.createdAt,
+      updatedAt: destination.updatedAt,
+      urlMasked: maskWebhookUrl(config.url ?? ""),
+      hasSigningSecret: Boolean(config.signingSecret),
+    };
+  }
+}
