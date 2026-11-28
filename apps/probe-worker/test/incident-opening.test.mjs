@@ -84,6 +84,14 @@ test("the threshold failure opens one incident under the state lock", async () =
   assert.equal(writes.events[0].data.sequence, 1);
   assert.equal(writes.outbox.data.kind, "incident.notification.opened");
   assert.equal(writes.outbox.data.payload.transitionSequence, 1);
+  assert.equal(
+    writes.outbox.data.payload.notificationEligibility,
+    "ELIGIBLE_AT_TRANSITION",
+  );
+  assert.equal(
+    writes.outbox.data.payload.transitionScheduledAt,
+    run.scheduledAt.toISOString(),
+  );
 });
 
 test("the confirming success resolves the active incident", async () => {
@@ -133,6 +141,10 @@ test("the confirming success resolves the active incident", async () => {
   assert.equal(writes.event.data.sequence, 3);
   assert.equal(writes.outbox.data.kind, "incident.notification.resolved");
   assert.equal(writes.outbox.data.payload.transitionSequence, 3);
+  assert.equal(
+    writes.outbox.data.payload.notificationEligibility,
+    "ELIGIBLE_AT_TRANSITION",
+  );
 });
 
 test("the first recovery success appends one ordered timeline event", async () => {
