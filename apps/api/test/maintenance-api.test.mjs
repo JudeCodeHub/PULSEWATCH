@@ -114,8 +114,18 @@ test("listing is workspace scoped and cursor paginated", async () => {
       },
     },
   });
-  const result = await service.list(workspaceId, { limit: 1 });
-  assert.deepEqual(query.where, { workspaceId });
+  const result = await service.list(workspaceId, {
+    limit: 1,
+    monitorId,
+    from: "2026-12-01T00:00:00.000Z",
+    to: "2026-12-02T00:00:00.000Z",
+  });
+  assert.deepEqual(query.where, {
+    workspaceId,
+    monitors: { some: { monitorId, workspaceId } },
+    endsAt: { gt: new Date("2026-12-01T00:00:00.000Z") },
+    startsAt: { lt: new Date("2026-12-02T00:00:00.000Z") },
+  });
   assert.equal(query.take, 2);
   assert.equal(result.items.length, 1);
   assert.equal(result.nextCursor, first.id);

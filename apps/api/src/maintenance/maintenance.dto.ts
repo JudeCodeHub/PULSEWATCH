@@ -64,6 +64,27 @@ export class CreateMaintenanceWindowDto {
 }
 
 export class MaintenanceListQueryDto {
+  @ApiPropertyOptional({ format: "uuid" })
+  @IsOptional()
+  @IsUUID()
+  monitorId?: string;
+
+  @ApiPropertyOptional({
+    description: "Return windows ending after this UTC instant",
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(UTC_INSTANT)
+  from?: string;
+
+  @ApiPropertyOptional({
+    description: "Return windows starting before this UTC instant",
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(UTC_INSTANT)
+  to?: string;
+
   @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 25 })
   @Transform(({ value }: { value: unknown }) =>
     typeof value === "string" ? Number(value) : value,
