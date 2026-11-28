@@ -1,9 +1,12 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
+  Headers,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   Req,
@@ -26,6 +29,7 @@ import {
 import {
   CreateMaintenanceWindowDto,
   MaintenanceListQueryDto,
+  UpdateMaintenanceWindowDto,
 } from "./maintenance.dto.js";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { MaintenanceService } from "./maintenance.service.js";
@@ -61,4 +65,53 @@ export class MaintenanceController {
   ) {
     return this.maintenance.list(workspaceId, query);
   }
+
+  @Patch(":maintenanceId")
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_CONFIGURATION)
+  @ApiOperation({ summary: "Edit a maintenance window" })
+  update(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("maintenanceId", new ParseUUIDPipe()) maintenanceId: string,
+    @Headers("if-match") ifMatch: string | undefined,
+    @Body() input: UpdateMaintenanceWindowDto,
+    @Req() request: WorkspaceRequest,
+  ) {
+    return this.maintenance.update(
+      workspaceId,
+      maintenanceId,
+      request.session!.userId,
+      parseMaintenanceVersion(ifMatch),
+      input,
+      getOrCreateRequestId(request),
+    );
+  }
+
+  @Post(":maintenanceId/cancel")
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_CONFIGURATION)
+  @ApiOperation({ summary: "Cancel a maintenance window" })
+  cancel(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("maintenanceId", new ParseUUIDPipe()) maintenanceId: string,
+    @Headers("if-match") ifMatch: string | undefined,
+    @Req() request: WorkspaceRequest,
+  ) {
+    return this.maintenance.cancel(
+      workspaceId,
+      maintenanceId,
+      request.session!.userId,
+      parseMaintenanceVersion(ifMatch),
+      getOrCreateRequestId(request),
+    );
+  }
+}
+
+export function parseMaintenanceVersion(value: string | undefined): number {
+  const match = /^"([1-9]\d*)"$/u.exec(value ?? "");
+  if (!match) {
+    throw new BadRequestException({
+      code: "INVALID_IF_MATCH",
+      message: "If-Match must contain the quoted maintenance version.",
+    });
+  }
+  return Number(match[1]);
 }

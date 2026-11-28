@@ -78,3 +78,36 @@ export class MaintenanceListQueryDto {
   @IsUUID()
   cursor?: string;
 }
+
+export class UpdateMaintenanceWindowDto {
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => normalizeMaintenanceText(value))
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  title?: string;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => normalizeMaintenanceText(value))
+  @IsString()
+  @MaxLength(2000)
+  description?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(UTC_INSTANT)
+  startsAt?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(UTC_INSTANT)
+  endsAt?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  @ArrayUnique()
+  @IsUUID(undefined, { each: true })
+  monitorIds?: string[];
+}
