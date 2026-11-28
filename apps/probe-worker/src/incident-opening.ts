@@ -80,6 +80,8 @@ async function writeNotificationIntent(
         transitionSequence: event.sequence,
         eventType: type,
         occurredAt: occurredAt.toISOString(),
+        transitionScheduledAt: run.scheduledAt.toISOString(),
+        notificationEligibility: "ELIGIBLE_AT_TRANSITION",
         payloadVersion: 1,
       },
     },
