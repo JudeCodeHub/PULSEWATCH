@@ -23,6 +23,7 @@ const navigation: Array<{
   { segment: "", label: "Overview" },
   { segment: "monitors", label: "Monitors" },
   { segment: "incidents", label: "Incidents" },
+  { segment: "maintenance", label: "Maintenance" },
   { segment: "members", label: "Team" },
   { segment: "settings", label: "Settings", roles: ["OWNER", "ADMIN"] },
 ];
