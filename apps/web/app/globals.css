@@ -223,6 +223,62 @@
   margin: 0 auto;
   padding: 2rem;
 }
+
+.maintenance-layout,
+.maintenance-form {
+  display: grid;
+  gap: 1rem;
+}
+.maintenance-card,
+.maintenance-list li {
+  padding: 1rem;
+  border: 1px solid #c6d6d0;
+  border-radius: 0.65rem;
+  background: #fff;
+}
+.maintenance-form label,
+.maintenance-form fieldset {
+  display: grid;
+  gap: 0.4rem;
+  font-weight: 700;
+}
+.maintenance-form textarea {
+  min-height: 6rem;
+  padding: 0.65rem;
+  border: 1px solid #819b92;
+  border-radius: 0.5rem;
+  font: inherit;
+}
+.maintenance-monitor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.5rem;
+}
+.maintenance-monitor-grid label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.maintenance-list {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+.maintenance-list li > div:first-child,
+.maintenance-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.maintenance-list span {
+  color: #526760;
+  font-size: 0.875rem;
+}
+.maintenance-list .is-cancelled {
+  opacity: 0.7;
+}
 .mobile-navigation {
   display: none;
   position: relative;
