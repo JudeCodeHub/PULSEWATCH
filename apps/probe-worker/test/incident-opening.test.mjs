@@ -11,9 +11,12 @@ const run = {
 const completedAt = new Date("2026-01-01T00:03:01.000Z");
 
 const stateQueries =
-  (state, maintenance = []) =>
-  async (strings) =>
-    strings.join("").includes("maintenance_windows") ? maintenance : [state];
+  (state, maintenance = [], boundaries = []) =>
+  async (strings) => {
+    const sql = strings.join("");
+    if (sql.includes('AS "boundaryAt"')) return boundaries;
+    return sql.includes("maintenance_windows") ? maintenance : [state];
+  };
 
 test("the threshold failure opens one incident under the state lock", async () => {
   const writes = { incident: null, state: null, events: [], outbox: null };
@@ -251,6 +254,8 @@ test("maintenance-covered observations update freshness without transitions", as
   assert.deepEqual(writes.state.data, {
     lastScheduledAt: run.scheduledAt,
     lastResultAt: completedAt,
+    failureStreak: 0,
+    recoveryStreak: 0,
     version: { increment: 1 },
   });
   assert.deepEqual(
@@ -261,4 +266,36 @@ test("maintenance-covered observations update freshness without transitions", as
     },
     { incidents: 0, events: 0, outbox: 0 },
   );
+});
+
+test("the first post-maintenance failure starts a fresh streak", async () => {
+  const writes = { state: null, incidents: 0 };
+  const transaction = {
+    $queryRaw: stateQueries(
+      {
+        health: "SUSPECTED_FAILURE",
+        lastObservedHealth: "SUSPECTED_FAILURE",
+        lastScheduledAt: new Date("2026-01-01T00:01:00.000Z"),
+        failureStreak: 2,
+        recoveryStreak: 0,
+        activeIncidentId: null,
+        failureThreshold: 3,
+        recoveryThreshold: 2,
+      },
+      [],
+      [{ boundaryAt: new Date("2026-01-01T00:02:00.000Z") }],
+    ),
+    monitorState: {
+      update: async (input) => void (writes.state = input),
+    },
+    incident: { create: async () => void (writes.incidents += 1) },
+  };
+  await applyEndpointResult(transaction, run, {
+    outcome: "FAILURE",
+    failureCategory: "ENDPOINT",
+    completedAt,
+  });
+  assert.equal(writes.state.data.failureStreak, 1);
+  assert.equal(writes.state.data.health, "SUSPECTED_FAILURE");
+  assert.equal(writes.incidents, 0);
 });
