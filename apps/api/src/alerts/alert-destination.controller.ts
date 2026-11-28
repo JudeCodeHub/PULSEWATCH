@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   Param,
   ParseUUIDPipe,
   Post,
@@ -23,15 +24,22 @@ import {
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import {
   CreateEmailDestinationDto,
+  CreateWebhookDestinationDto,
   VerifyEmailDestinationDto,
 } from "./alert-destination.dto.js";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { EmailDestinationService } from "./email-destination.service.js";
+// Runtime import is required for Nest dependency injection.
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { WebhookDestinationService } from "./webhook-destination.service.js";
 
 @ApiTags("Alert destinations")
 @Controller("workspaces/:workspaceId/alert-destinations")
 export class AlertDestinationController {
-  constructor(private readonly emailDestinations: EmailDestinationService) {}
+  constructor(
+    private readonly emailDestinations: EmailDestinationService,
+    private readonly webhookDestinations: WebhookDestinationService,
+  ) {}
 
   @Post("email")
   @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
@@ -49,6 +57,35 @@ export class AlertDestinationController {
       input.email,
       getOrCreateRequestId(request),
     );
+  }
+
+  @Post("webhook")
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_CONFIGURATION)
+  @ApiOperation({ summary: "Create a secure HTTPS webhook destination" })
+  createWebhook(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Body() input: CreateWebhookDestinationDto,
+    @Req() request: WorkspaceRequest,
+  ) {
+    return this.webhookDestinations.create(
+      workspaceId,
+      request.session!.userId,
+      input.name,
+      input.url,
+      getOrCreateRequestId(request),
+    );
+  }
+
+  @Get(":destinationId")
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_CONFIGURATION)
+  @ApiOperation({ summary: "Read a masked webhook destination" })
+  getWebhook(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("destinationId", new ParseUUIDPipe()) destinationId: string,
+  ) {
+    return this.webhookDestinations.get(workspaceId, destinationId);
   }
 }
 

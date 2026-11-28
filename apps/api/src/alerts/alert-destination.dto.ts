@@ -19,6 +19,24 @@ export class CreateEmailDestinationDto {
   email!: string;
 }
 
+export class CreateWebhookDestinationDto {
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === "string" ? value.trim() : value,
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  name!: string;
+
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === "string" ? value.trim() : value,
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(2048)
+  url!: string;
+}
+
 export class VerifyEmailDestinationDto {
   @ApiProperty({ description: "Opaque destination verification token" })
   @IsString()
