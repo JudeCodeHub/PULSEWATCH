@@ -16,3 +16,10 @@ export interface CheckRunJobData {
   readonly generation: number;
   readonly scheduledAt: string;
 }
+
+export {
+  maintenanceCoversInstant,
+  unionMaintenanceIntervals,
+  type EffectiveMaintenanceInterval,
+  type MonitorMaintenanceInterval,
+} from "./maintenance.js";
