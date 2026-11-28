@@ -225,12 +225,15 @@
 }
 
 .maintenance-layout,
-.maintenance-form {
+.maintenance-form,
+.destination-layout,
+.destination-form {
   display: grid;
   gap: 1rem;
 }
 .maintenance-card,
-.maintenance-list li {
+.maintenance-list li,
+.destination-card {
   padding: 1rem;
   border: 1px solid #c6d6d0;
   border-radius: 0.65rem;
@@ -248,6 +251,63 @@
   border: 1px solid #819b92;
   border-radius: 0.5rem;
   font: inherit;
+}
+.destination-form label,
+.subscription-form,
+.subscription-form label {
+  display: grid;
+  gap: 0.4rem;
+  font-weight: 700;
+}
+.destination-form select {
+  min-height: 2.75rem;
+  padding: 0.5rem;
+  border: 1px solid #819b92;
+  border-radius: 0.5rem;
+  background: #fff;
+  font: inherit;
+}
+.destination-list {
+  display: grid;
+  gap: 1rem;
+  padding: 0;
+  list-style: none;
+}
+.destination-heading,
+.destination-actions,
+.destination-event-grid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.destination-heading h3,
+.destination-heading p {
+  margin: 0 0 0.35rem;
+}
+.destination-heading p {
+  color: #526760;
+}
+.subscription-form {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid #c6d6d0;
+  border-radius: 0.5rem;
+}
+.subscription-form label,
+.destination-monitor-grid label,
+.destination-event-grid label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.destination-monitor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.5rem;
+  padding: 0.75rem;
+  background: #f5f8f7;
 }
 .maintenance-monitor-grid {
   display: grid;

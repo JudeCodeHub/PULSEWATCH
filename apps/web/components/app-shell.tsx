@@ -24,6 +24,11 @@ const navigation: Array<{
   { segment: "monitors", label: "Monitors" },
   { segment: "incidents", label: "Incidents" },
   { segment: "maintenance", label: "Maintenance" },
+  {
+    segment: "alert-destinations",
+    label: "Alert destinations",
+    roles: ["OWNER", "ADMIN"],
+  },
   { segment: "members", label: "Team" },
   { segment: "settings", label: "Settings", roles: ["OWNER", "ADMIN"] },
 ];
