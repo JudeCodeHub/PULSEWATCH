@@ -7,6 +7,10 @@
     "./probe": {
       "types": "./src/monitors/probe-runtime.ts",
       "import": "./dist/monitors/probe-runtime.js"
+    },
+    "./email-provider": {
+      "types": "./src/auth/account-email-outbox.ts",
+      "import": "./dist/auth/account-email-outbox.js"
     }
   },
   "scripts": {
