@@ -7,6 +7,7 @@ import {
 } from "./alert-destination.controller.js";
 import { EmailDestinationService } from "./email-destination.service.js";
 import { WebhookDestinationService } from "./webhook-destination.service.js";
+import { AlertDestinationManagementService } from "./alert-destination-management.service.js";
 
 @Module({
   imports: [AuthModule, WorkspaceModule],
@@ -14,6 +15,10 @@ import { WebhookDestinationService } from "./webhook-destination.service.js";
     AlertDestinationController,
     AlertDestinationVerificationController,
   ],
-  providers: [EmailDestinationService, WebhookDestinationService],
+  providers: [
+    EmailDestinationService,
+    WebhookDestinationService,
+    AlertDestinationManagementService,
+  ],
 })
 export class AlertDestinationModule {}

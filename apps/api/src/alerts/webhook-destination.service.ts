@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
@@ -64,6 +65,16 @@ export class WebhookDestinationService {
     );
     const destination = await this.database.db.$transaction(
       async (transaction) => {
+        await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${workspaceId}, 0))`;
+        const destinationCount = await transaction.alertDestination.count({
+          where: { workspaceId, deletedAt: null },
+        });
+        if (destinationCount >= 5) {
+          throw new ConflictException({
+            code: "ALERT_DESTINATION_LIMIT_REACHED",
+            message: "A workspace can have at most five alert destinations.",
+          });
+        }
         const created = await transaction.alertDestination.create({
           data: {
             id: destinationId,
