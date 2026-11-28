@@ -19,6 +19,7 @@ test("execution edits increment version and generation and reset streaks", async
         id: "monitor-id",
         version: 5,
         generation: 3,
+        state: { activeIncidentId: "incident-id" },
       }),
     },
     monitorState: {
@@ -40,6 +41,8 @@ test("execution edits increment version and generation and reset streaks", async
   assert.deepEqual(updateData.version, { increment: 1 });
   assert.deepEqual(updateData.generation, { increment: 1 });
   assert.deepEqual(stateData, { failureStreak: 0, recoveryStreak: 0 });
+  assert.equal("activeIncidentId" in stateData, false);
+  assert.equal(result.state.activeIncidentId, "incident-id");
   assert.equal(result.version, 5);
 });
 
