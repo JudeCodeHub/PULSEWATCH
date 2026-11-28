@@ -5,6 +5,10 @@ import {
 } from "@pulsewatch/config/server";
 import { createDatabaseClient } from "@pulsewatch/database";
 import { runNotificationWorker } from "./notification-worker-process.js";
+import {
+  createLocalEmailProvider,
+  processClaimedEmailDelivery,
+} from "./email-delivery.js";
 
 async function bootstrap() {
   try {
@@ -20,16 +24,20 @@ async function bootstrap() {
   }
   const config = readApiEnvironment(process.env);
   const database = createDatabaseClient(config.databaseUrl);
+  const emailProvider = createLocalEmailProvider({
+    host: process.env.SMTP_HOST ?? "127.0.0.1",
+    port: Number(process.env.SMTP_PORT ?? "1025"),
+    from: process.env.EMAIL_FROM ?? "no-reply@pulsewatch.local",
+  });
   try {
     await runNotificationWorker({
       database,
       signals: process,
       log: (message) => console.info(message),
-      processDelivery: async () => {
-        throw new Error(
-          "Notification delivery adapters are not configured yet.",
-        );
-      },
+      processDelivery: (claim) =>
+        processClaimedEmailDelivery(database, claim, emailProvider, {
+          webOrigin: process.env.WEB_ORIGIN ?? "http://localhost:3000",
+        }),
     });
   } finally {
     await database.$disconnect();

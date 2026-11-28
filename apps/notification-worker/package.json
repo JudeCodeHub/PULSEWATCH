@@ -10,6 +10,7 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
+    "@pulsewatch/api": "workspace:*",
     "@pulsewatch/config": "workspace:*",
     "@pulsewatch/database": "workspace:*"
   },

@@ -109,6 +109,9 @@ importers:
 
   apps/notification-worker:
     dependencies:
+      '@pulsewatch/api':
+        specifier: workspace:*
+        version: link:../api
       '@pulsewatch/config':
         specifier: workspace:*
         version: link:../../packages/config
