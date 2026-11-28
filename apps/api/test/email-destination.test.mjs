@@ -16,7 +16,9 @@ const workspaceId = "22222222-2222-4222-8222-222222222222";
 test("email destination creation stores encrypted config and verification intent", async () => {
   const writes = { destination: null, token: null, outbox: null };
   const transaction = {
+    $executeRaw: async () => undefined,
     alertDestination: {
+      count: async () => 0,
       create: async (input) => {
         writes.destination = input;
         return {

@@ -1,7 +1,9 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  Patch,
   Param,
   ParseUUIDPipe,
   Post,
@@ -25,6 +27,7 @@ import {
 import {
   CreateEmailDestinationDto,
   CreateWebhookDestinationDto,
+  UpdateAlertDestinationDto,
   VerifyEmailDestinationDto,
 } from "./alert-destination.dto.js";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
@@ -32,6 +35,9 @@ import { EmailDestinationService } from "./email-destination.service.js";
 // Runtime import is required for Nest dependency injection.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { WebhookDestinationService } from "./webhook-destination.service.js";
+// Runtime import is required for Nest dependency injection.
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { AlertDestinationManagementService } from "./alert-destination-management.service.js";
 
 @ApiTags("Alert destinations")
 @Controller("workspaces/:workspaceId/alert-destinations")
@@ -39,7 +45,16 @@ export class AlertDestinationController {
   constructor(
     private readonly emailDestinations: EmailDestinationService,
     private readonly webhookDestinations: WebhookDestinationService,
+    private readonly destinationManagement: AlertDestinationManagementService,
   ) {}
+
+  @Get()
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_CONFIGURATION)
+  @ApiOperation({ summary: "List alert destinations with masked credentials" })
+  list(@Param("workspaceId", new ParseUUIDPipe()) workspaceId: string) {
+    return this.destinationManagement.list(workspaceId);
+  }
 
   @Post("email")
   @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
@@ -85,7 +100,43 @@ export class AlertDestinationController {
     @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
     @Param("destinationId", new ParseUUIDPipe()) destinationId: string,
   ) {
-    return this.webhookDestinations.get(workspaceId, destinationId);
+    return this.destinationManagement.get(workspaceId, destinationId);
+  }
+
+  @Patch(":destinationId")
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_CONFIGURATION)
+  @ApiOperation({ summary: "Update or disable an alert destination" })
+  update(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("destinationId", new ParseUUIDPipe()) destinationId: string,
+    @Body() input: UpdateAlertDestinationDto,
+    @Req() request: WorkspaceRequest,
+  ) {
+    return this.destinationManagement.update(
+      workspaceId,
+      destinationId,
+      request.session!.userId,
+      input,
+      getOrCreateRequestId(request),
+    );
+  }
+
+  @Delete(":destinationId")
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_CONFIGURATION)
+  @ApiOperation({ summary: "Delete an alert destination" })
+  remove(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("destinationId", new ParseUUIDPipe()) destinationId: string,
+    @Req() request: WorkspaceRequest,
+  ) {
+    return this.destinationManagement.remove(
+      workspaceId,
+      destinationId,
+      request.session!.userId,
+      getOrCreateRequestId(request),
+    );
   }
 }
 

@@ -16,7 +16,9 @@ const workspaceId = "22222222-2222-4222-8222-222222222222";
 test("webhook creation stores an encrypted URL and generated signing secret", async () => {
   let write;
   const transaction = {
+    $executeRaw: async () => undefined,
     alertDestination: {
+      count: async () => 0,
       create: async (input) => {
         write = input.data;
         return {
@@ -73,7 +75,9 @@ test("webhook URLs require safe HTTPS destinations", () => {
 test("webhook reads expose only masked credential metadata", async () => {
   let stored;
   const transaction = {
+    $executeRaw: async () => undefined,
     alertDestination: {
+      count: async () => 0,
       create: async ({ data }) => {
         stored = data;
         return { id: data.id, name: data.name, type: "WEBHOOK", enabled: true };
