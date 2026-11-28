@@ -21,6 +21,7 @@ interface EndpointObservation {
 }
 
 interface LockedState {
+  monitorName: string;
   health:
     | "PENDING"
     | "HEALTHY"
@@ -67,6 +68,7 @@ async function writeNotificationIntent(
   event: { id: string; sequence: number },
   type: "OPENED" | "RESOLVED",
   occurredAt: Date,
+  monitorName: string,
 ) {
   const destinations = await transaction.alertDestination.findMany({
     where: {
@@ -96,6 +98,7 @@ async function writeNotificationIntent(
         incidentEventId: event.id,
         workspaceId: run.workspaceId,
         monitorId: run.monitorId,
+        monitorName,
         transitionSequence: event.sequence,
         eventType: type,
         occurredAt: occurredAt.toISOString(),
@@ -126,7 +129,8 @@ export async function applyEndpointResult(
       state.active_incident_id AS "activeIncidentId",
       state.last_scheduled_at AS "lastScheduledAt",
       monitor.failure_threshold AS "failureThreshold",
-      monitor.recovery_threshold AS "recoveryThreshold"
+      monitor.recovery_threshold AS "recoveryThreshold",
+      monitor.name AS "monitorName"
     FROM monitor_state AS state
     INNER JOIN monitors AS monitor ON monitor.id = state.monitor_id
     WHERE state.monitor_id = ${run.monitorId}::uuid
@@ -280,6 +284,7 @@ export async function applyEndpointResult(
         event,
         "RESOLVED",
         observation.completedAt,
+        current.monitorName ?? "Monitor",
       );
     }
     await transaction.monitorState.update({
@@ -344,6 +349,7 @@ export async function applyEndpointResult(
       event,
       "OPENED",
       observation.completedAt,
+      current.monitorName ?? "Monitor",
     );
     activeIncidentId = incident.id;
     health = "DOWN";
