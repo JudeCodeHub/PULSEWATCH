@@ -10,20 +10,23 @@ const run = {
 };
 const completedAt = new Date("2026-01-01T00:03:01.000Z");
 
+const stateQueries =
+  (state, maintenance = []) =>
+  async (strings) =>
+    strings.join("").includes("maintenance_windows") ? maintenance : [state];
+
 test("the threshold failure opens one incident under the state lock", async () => {
   const writes = { incident: null, state: null, events: [], outbox: null };
   const transaction = {
-    $queryRaw: async () => [
-      {
-        health: "SUSPECTED_FAILURE",
-        lastObservedHealth: "SUSPECTED_FAILURE",
-        failureStreak: 2,
-        recoveryStreak: 0,
-        activeIncidentId: null,
-        failureThreshold: 3,
-        recoveryThreshold: 2,
-      },
-    ],
+    $queryRaw: stateQueries({
+      health: "SUSPECTED_FAILURE",
+      lastObservedHealth: "SUSPECTED_FAILURE",
+      failureStreak: 2,
+      recoveryStreak: 0,
+      activeIncidentId: null,
+      failureThreshold: 3,
+      recoveryThreshold: 2,
+    }),
     checkResult: {
       findMany: async () => [
         { completedAt },
@@ -83,17 +86,15 @@ test("the threshold failure opens one incident under the state lock", async () =
 test("the confirming success resolves the active incident", async () => {
   const writes = { incident: null, state: null, event: null, outbox: null };
   const transaction = {
-    $queryRaw: async () => [
-      {
-        health: "RECOVERING",
-        lastObservedHealth: "RECOVERING",
-        failureStreak: 0,
-        recoveryStreak: 1,
-        activeIncidentId: "44444444-4444-4444-8444-444444444444",
-        failureThreshold: 3,
-        recoveryThreshold: 2,
-      },
-    ],
+    $queryRaw: stateQueries({
+      health: "RECOVERING",
+      lastObservedHealth: "RECOVERING",
+      failureStreak: 0,
+      recoveryStreak: 1,
+      activeIncidentId: "44444444-4444-4444-8444-444444444444",
+      failureThreshold: 3,
+      recoveryThreshold: 2,
+    }),
     incident: {
       update: async (input) => void (writes.incident = input),
     },
@@ -134,17 +135,15 @@ test("the confirming success resolves the active incident", async () => {
 test("the first recovery success appends one ordered timeline event", async () => {
   const writes = { events: [], outbox: 0 };
   const transaction = {
-    $queryRaw: async () => [
-      {
-        health: "DOWN",
-        lastObservedHealth: "DOWN",
-        failureStreak: 3,
-        recoveryStreak: 0,
-        activeIncidentId: "44444444-4444-4444-8444-444444444444",
-        failureThreshold: 3,
-        recoveryThreshold: 2,
-      },
-    ],
+    $queryRaw: stateQueries({
+      health: "DOWN",
+      lastObservedHealth: "DOWN",
+      failureStreak: 3,
+      recoveryStreak: 0,
+      activeIncidentId: "44444444-4444-4444-8444-444444444444",
+      failureThreshold: 3,
+      recoveryThreshold: 2,
+    }),
     incident: { update: async () => ({}) },
     incidentEvent: {
       findFirst: async () => ({ sequence: 1 }),
@@ -170,17 +169,15 @@ test("the first recovery success appends one ordered timeline event", async () =
 test("system observations reset streaks without resolving an active incident", async () => {
   const writes = { incident: null, state: null };
   const transaction = {
-    $queryRaw: async () => [
-      {
-        health: "RECOVERING",
-        lastObservedHealth: "DOWN",
-        failureStreak: 0,
-        recoveryStreak: 1,
-        activeIncidentId: "44444444-4444-4444-8444-444444444444",
-        failureThreshold: 3,
-        recoveryThreshold: 2,
-      },
-    ],
+    $queryRaw: stateQueries({
+      health: "RECOVERING",
+      lastObservedHealth: "DOWN",
+      failureStreak: 0,
+      recoveryStreak: 1,
+      activeIncidentId: "44444444-4444-4444-8444-444444444444",
+      failureThreshold: 3,
+      recoveryThreshold: 2,
+    }),
     incident: {
       update: async (input) => void (writes.incident = input),
     },
@@ -219,4 +216,49 @@ test("stale unknown observations cannot overwrite current health", async () => {
     false,
   );
   assert.equal(updates, 0);
+});
+
+test("maintenance-covered observations update freshness without transitions", async () => {
+  const writes = { state: null, incidents: 0, events: 0, outbox: 0 };
+  const transaction = {
+    $queryRaw: stateQueries(
+      {
+        health: "SUSPECTED_FAILURE",
+        lastObservedHealth: "SUSPECTED_FAILURE",
+        failureStreak: 2,
+        recoveryStreak: 0,
+        activeIncidentId: null,
+        failureThreshold: 3,
+        recoveryThreshold: 2,
+      },
+      [{ id: "maintenance-id" }],
+    ),
+    monitorState: {
+      update: async (input) => void (writes.state = input),
+    },
+    incident: { create: async () => void (writes.incidents += 1) },
+    incidentEvent: { create: async () => void (writes.events += 1) },
+    outboxEvent: { create: async () => void (writes.outbox += 1) },
+  };
+  assert.equal(
+    await applyEndpointResult(transaction, run, {
+      outcome: "FAILURE",
+      failureCategory: "ENDPOINT",
+      completedAt,
+    }),
+    true,
+  );
+  assert.deepEqual(writes.state.data, {
+    lastScheduledAt: run.scheduledAt,
+    lastResultAt: completedAt,
+    version: { increment: 1 },
+  });
+  assert.deepEqual(
+    {
+      incidents: writes.incidents,
+      events: writes.events,
+      outbox: writes.outbox,
+    },
+    { incidents: 0, events: 0, outbox: 0 },
+  );
 });

@@ -28,7 +28,10 @@ function database(insertCount = 1, stateUpdateCount = 1) {
   const writes = { result: null, completion: null, state: null };
   const transaction = {
     $queryRaw: async (strings) =>
-      strings.join("").includes("monitor_state") ? [] : [{ id: runId }],
+      strings.join("").includes("monitor_state") ||
+      strings.join("").includes("maintenance_windows")
+        ? []
+        : [{ id: runId }],
     checkRun: {
       findUniqueOrThrow: async () => ({
         workspaceId: "22222222-2222-4222-8222-222222222222",
@@ -136,7 +139,10 @@ test("a retry after result commit cannot repeat authoritative effects", async ()
   let stateUpdates = 0;
   const transaction = {
     $queryRaw: async (strings) =>
-      strings.join("").includes("monitor_state") ? [] : [{ id: runId }],
+      strings.join("").includes("monitor_state") ||
+      strings.join("").includes("maintenance_windows")
+        ? []
+        : [{ id: runId }],
     checkRun: {
       findUniqueOrThrow: async () => ({
         workspaceId: "22222222-2222-4222-8222-222222222222",
