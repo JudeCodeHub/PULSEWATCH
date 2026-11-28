@@ -7,6 +7,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Req,
   UseGuards,
 } from "@nestjs/common";
@@ -27,6 +28,7 @@ import {
 import {
   CreateEmailDestinationDto,
   CreateWebhookDestinationDto,
+  ReplaceAlertSubscriptionsDto,
   UpdateAlertDestinationDto,
   VerifyEmailDestinationDto,
 } from "./alert-destination.dto.js";
@@ -38,6 +40,9 @@ import { WebhookDestinationService } from "./webhook-destination.service.js";
 // Runtime import is required for Nest dependency injection.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { AlertDestinationManagementService } from "./alert-destination-management.service.js";
+// Runtime import is required for Nest dependency injection.
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { AlertSubscriptionService } from "./alert-subscription.service.js";
 
 @ApiTags("Alert destinations")
 @Controller("workspaces/:workspaceId/alert-destinations")
@@ -46,6 +51,7 @@ export class AlertDestinationController {
     private readonly emailDestinations: EmailDestinationService,
     private readonly webhookDestinations: WebhookDestinationService,
     private readonly destinationManagement: AlertDestinationManagementService,
+    private readonly subscriptions: AlertSubscriptionService,
   ) {}
 
   @Get()
@@ -135,6 +141,36 @@ export class AlertDestinationController {
       workspaceId,
       destinationId,
       request.session!.userId,
+      getOrCreateRequestId(request),
+    );
+  }
+
+  @Get(":destinationId/subscriptions")
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_CONFIGURATION)
+  @ApiOperation({ summary: "Read destination alert subscriptions" })
+  getSubscriptions(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("destinationId", new ParseUUIDPipe()) destinationId: string,
+  ) {
+    return this.subscriptions.get(workspaceId, destinationId);
+  }
+
+  @Put(":destinationId/subscriptions")
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_CONFIGURATION)
+  @ApiOperation({ summary: "Replace destination alert subscriptions" })
+  replaceSubscriptions(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("destinationId", new ParseUUIDPipe()) destinationId: string,
+    @Body() input: ReplaceAlertSubscriptionsDto,
+    @Req() request: WorkspaceRequest,
+  ) {
+    return this.subscriptions.replace(
+      workspaceId,
+      destinationId,
+      request.session!.userId,
+      input,
       getOrCreateRequestId(request),
     );
   }

@@ -2,9 +2,12 @@ import { ApiProperty } from "@nestjs/swagger";
 import { Transform } from "class-transformer";
 import {
   IsBoolean,
+  ArrayMaxSize,
+  IsArray,
   IsEmail,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   MinLength,
 } from "class-validator";
@@ -65,4 +68,20 @@ export class UpdateAlertDestinationDto {
   @IsOptional()
   @IsBoolean()
   enabled?: boolean;
+}
+
+export class ReplaceAlertSubscriptionsDto {
+  @IsBoolean()
+  allMonitors!: boolean;
+
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsUUID("4", { each: true })
+  monitorIds!: string[];
+
+  @IsBoolean()
+  incidentOpened!: boolean;
+
+  @IsBoolean()
+  incidentResolved!: boolean;
 }
