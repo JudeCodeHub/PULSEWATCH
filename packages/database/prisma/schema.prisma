@@ -80,6 +80,30 @@ enum IncidentVisibility {
   PUBLIC
 }
 
+enum AlertDestinationType {
+  EMAIL
+  WEBHOOK
+}
+
+enum NotificationEventType {
+  INCIDENT_OPENED
+  INCIDENT_RESOLVED
+}
+
+enum NotificationDeliveryStatus {
+  PENDING
+  RETRYING
+  SUCCEEDED
+  FAILED
+  SUPPRESSED
+}
+
+enum DeliveryAttemptOutcome {
+  SUCCEEDED
+  RETRYABLE_FAILURE
+  PERMANENT_FAILURE
+}
+
 model User {
   id                    String          @id @default(uuid()) @db.Uuid
   normalizedEmail       String          @unique(map: "users_normalized_email_key") @map("normalized_email")
@@ -125,16 +149,19 @@ model AccountToken {
 }
 
 model Workspace {
-  id                 String              @id @default(uuid()) @db.Uuid
-  name               String
-  timezone           String              @default("UTC")
-  deletingAt         DateTime?           @map("deleting_at") @db.Timestamptz(6)
-  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
-  memberships        Membership[]
-  invitations        Invitation[]
-  monitors           Monitor[]
-  maintenanceWindows MaintenanceWindow[]
-  auditLogs          AuditLog[]
+  id                     String                 @id @default(uuid()) @db.Uuid
+  name                   String
+  timezone               String                 @default("UTC")
+  deletingAt             DateTime?              @map("deleting_at") @db.Timestamptz(6)
+  createdAt              DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  memberships            Membership[]
+  invitations            Invitation[]
+  monitors               Monitor[]
+  maintenanceWindows     MaintenanceWindow[]
+  alertDestinations      AlertDestination[]
+  notificationEvents     NotificationEvent[]
+  notificationDeliveries NotificationDelivery[]
+  auditLogs              AuditLog[]
 
   @@map("workspaces")
 }
@@ -194,6 +221,7 @@ model Monitor {
   runs               CheckRun[]
   incidents          Incident[]
   maintenanceWindows MaintenanceMonitor[]
+  alertSubscriptions AlertSubscription[]
 
   @@unique([workspaceId, id], map: "monitors_workspace_id_id_key")
   @@index([workspaceId, enabled, nextDueAt], map: "monitors_workspace_schedule_idx")
@@ -334,25 +362,122 @@ model OutboxEvent {
 }
 
 model Incident {
-  id                String          @id @default(uuid()) @db.Uuid
-  workspaceId       String          @map("workspace_id") @db.Uuid
-  monitorId         String          @map("monitor_id") @db.Uuid
-  observedStartAt   DateTime        @map("observed_start_at") @db.Timestamptz(6)
-  detectedAt        DateTime        @map("detected_at") @db.Timestamptz(6)
-  acknowledgedAt    DateTime?       @map("acknowledged_at") @db.Timestamptz(6)
-  acknowledgedById  String?         @map("acknowledged_by_id") @db.Uuid
-  recoveryStartedAt DateTime?       @map("recovery_started_at") @db.Timestamptz(6)
-  resolvedAt        DateTime?       @map("resolved_at") @db.Timestamptz(6)
-  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
-  monitor           Monitor         @relation(fields: [workspaceId, monitorId], references: [workspaceId, id], onDelete: Restrict)
-  acknowledgedBy    User?           @relation("IncidentAcknowledgedBy", fields: [acknowledgedById], references: [id], onDelete: SetNull)
-  events            IncidentEvent[]
-  activeForStates   MonitorState[]  @relation("ActiveIncident")
+  id                 String              @id @default(uuid()) @db.Uuid
+  workspaceId        String              @map("workspace_id") @db.Uuid
+  monitorId          String              @map("monitor_id") @db.Uuid
+  observedStartAt    DateTime            @map("observed_start_at") @db.Timestamptz(6)
+  detectedAt         DateTime            @map("detected_at") @db.Timestamptz(6)
+  acknowledgedAt     DateTime?           @map("acknowledged_at") @db.Timestamptz(6)
+  acknowledgedById   String?             @map("acknowledged_by_id") @db.Uuid
+  recoveryStartedAt  DateTime?           @map("recovery_started_at") @db.Timestamptz(6)
+  resolvedAt         DateTime?           @map("resolved_at") @db.Timestamptz(6)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  monitor            Monitor             @relation(fields: [workspaceId, monitorId], references: [workspaceId, id], onDelete: Restrict)
+  acknowledgedBy     User?               @relation("IncidentAcknowledgedBy", fields: [acknowledgedById], references: [id], onDelete: SetNull)
+  events             IncidentEvent[]
+  activeForStates    MonitorState[]      @relation("ActiveIncident")
+  notificationEvents NotificationEvent[]
 
   @@unique([monitorId, id], map: "incidents_monitor_id_id_key")
+  @@unique([workspaceId, id], map: "incidents_workspace_id_id_key")
   @@index([workspaceId, detectedAt(sort: Desc)], map: "incidents_workspace_detected_idx")
   @@map("incidents")
+}
+
+model AlertDestination {
+  id              String                 @id @default(uuid()) @db.Uuid
+  workspaceId     String                 @map("workspace_id") @db.Uuid
+  type            AlertDestinationType
+  name            String                 @db.VarChar(100)
+  encryptedConfig Bytes                  @map("encrypted_config")
+  keyVersion      Int                    @map("key_version")
+  verifiedAt      DateTime?              @map("verified_at") @db.Timestamptz(6)
+  enabled         Boolean                @default(true)
+  deletedAt       DateTime?              @map("deleted_at") @db.Timestamptz(6)
+  version         Int                    @default(1)
+  createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace       Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  subscriptions   AlertSubscription[]
+  deliveries      NotificationDelivery[]
+
+  @@unique([workspaceId, id], map: "alert_destinations_workspace_id_id_key")
+  @@index([workspaceId, enabled, type], map: "alert_destinations_workspace_enabled_idx")
+  @@map("alert_destinations")
+}
+
+model AlertSubscription {
+  id               String           @id @default(uuid()) @db.Uuid
+  workspaceId      String           @map("workspace_id") @db.Uuid
+  destinationId    String           @map("destination_id") @db.Uuid
+  monitorId        String?          @map("monitor_id") @db.Uuid
+  allMonitors      Boolean          @default(false) @map("all_monitors")
+  incidentOpened   Boolean          @default(true) @map("incident_opened")
+  incidentResolved Boolean          @default(true) @map("incident_resolved")
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  destination      AlertDestination @relation(fields: [workspaceId, destinationId], references: [workspaceId, id], onDelete: Cascade)
+  monitor          Monitor?         @relation(fields: [workspaceId, monitorId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([destinationId, monitorId], map: "alert_subscriptions_destination_monitor_key")
+  @@index([workspaceId, monitorId], map: "alert_subscriptions_workspace_monitor_idx")
+  @@map("alert_subscriptions")
+}
+
+model NotificationEvent {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  workspaceId        String                 @map("workspace_id") @db.Uuid
+  incidentId         String                 @map("incident_id") @db.Uuid
+  transitionSequence Int                    @map("transition_sequence")
+  type               NotificationEventType
+  payload            Json                   @db.JsonB
+  payloadVersion     Int                    @map("payload_version")
+  occurredAt         DateTime               @map("occurred_at") @db.Timestamptz(6)
+  createdAt          DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace          Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  incident           Incident               @relation(fields: [workspaceId, incidentId], references: [workspaceId, id], onDelete: Cascade)
+  deliveries         NotificationDelivery[]
+
+  @@unique([incidentId, transitionSequence], map: "notification_events_incident_sequence_key")
+  @@unique([workspaceId, id], map: "notification_events_workspace_id_id_key")
+  @@index([workspaceId, occurredAt(sort: Desc)], map: "notification_events_workspace_occurred_idx")
+  @@map("notification_events")
+}
+
+model NotificationDelivery {
+  id             String                     @id @default(uuid()) @db.Uuid
+  workspaceId    String                     @map("workspace_id") @db.Uuid
+  eventId        String                     @map("event_id") @db.Uuid
+  destinationId  String                     @map("destination_id") @db.Uuid
+  status         NotificationDeliveryStatus @default(PENDING)
+  nextAttemptAt  DateTime                   @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  attemptCount   Int                        @default(0) @map("attempt_count")
+  terminalReason String?                    @map("terminal_reason") @db.VarChar(64)
+  createdAt      DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace      Workspace                  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  event          NotificationEvent          @relation(fields: [workspaceId, eventId], references: [workspaceId, id], onDelete: Cascade)
+  destination    AlertDestination           @relation(fields: [workspaceId, destinationId], references: [workspaceId, id], onDelete: Restrict)
+  attempts       DeliveryAttempt[]
+
+  @@unique([eventId, destinationId], map: "notification_deliveries_event_destination_key")
+  @@index([status, nextAttemptAt], map: "notification_deliveries_status_retry_idx")
+  @@map("notification_deliveries")
+}
+
+model DeliveryAttempt {
+  id                String                 @id @default(uuid()) @db.Uuid
+  deliveryId        String                 @map("delivery_id") @db.Uuid
+  outcome           DeliveryAttemptOutcome
+  attemptedAt       DateTime               @default(now()) @map("attempted_at") @db.Timestamptz(6)
+  durationMs        Int                    @map("duration_ms")
+  safeResponseCode  String?                @map("safe_response_code") @db.VarChar(64)
+  providerReference String?                @map("provider_reference") @db.VarChar(255)
+  delivery          NotificationDelivery   @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+
+  @@index([deliveryId, attemptedAt], map: "delivery_attempts_delivery_attempted_idx")
+  @@map("delivery_attempts")
 }
 
 model IncidentEvent {
