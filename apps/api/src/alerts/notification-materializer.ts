@@ -136,6 +136,11 @@ export async function materializeNextNotificationIntent(
           if (!destination) return [];
           const suppressed =
             !destination.enabled || Boolean(destination.deletedAt);
+          const terminalReason = destination.deletedAt
+            ? "DESTINATION_DELETED"
+            : !destination.enabled
+              ? "DESTINATION_DISABLED"
+              : null;
           return [
             {
               workspaceId: payload.workspaceId,
@@ -145,7 +150,7 @@ export async function materializeNextNotificationIntent(
                 ? ("SUPPRESSED" as const)
                 : ("PENDING" as const),
               nextAttemptAt: now,
-              terminalReason: suppressed ? "DESTINATION_DISABLED" : null,
+              terminalReason,
             },
           ];
         }),
