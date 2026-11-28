@@ -175,3 +175,22 @@ test("two consecutive successes confirm active incident recovery", () => {
   assert.equal(state.recoveryStreak, 0);
   assert.equal(state.shouldResolveIncident, true);
 });
+
+test("generated flapping sequences open only after consecutive failures", () => {
+  for (let bits = 0; bits < 64; bits += 1) {
+    let state = pendingState();
+    let consecutiveFailures = 0;
+    for (let index = 0; index < 6; index += 1) {
+      const observation = bits & (1 << index) ? "FAILURE" : "SUCCESS";
+      consecutiveFailures =
+        observation === "FAILURE" ? consecutiveFailures + 1 : 0;
+      state = advancePreIncidentHealth(state, observation, 3);
+      assert.equal(
+        state.shouldOpenIncident,
+        consecutiveFailures >= 3,
+        `sequence ${bits.toString(2).padStart(6, "0")} at ${index}`,
+      );
+      if (state.shouldOpenIncident) break;
+    }
+  }
+});
