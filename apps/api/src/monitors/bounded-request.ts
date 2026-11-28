@@ -63,20 +63,28 @@ export interface BoundedResponse {
 export interface BoundedRequestDependencies {
   request(
     target: URL,
-    method: "GET" | "HEAD",
+    method: "GET" | "HEAD" | "POST",
     headers: OutgoingHttpHeaders,
     signal: AbortSignal,
     maxHeaderSize: number,
+    body?: Buffer,
   ): Promise<IncomingMessage>;
   limiter: ConnectionLimiter;
 }
 
 const defaultDependencies: BoundedRequestDependencies = {
-  request: (target, method, headers, signal, maxHeaderSize) =>
-    requestSingleHop(target, method, headers, undefined, {
-      signal,
-      maxHeaderSize,
-    }),
+  request: (target, method, headers, signal, maxHeaderSize, body) =>
+    requestSingleHop(
+      target,
+      method,
+      headers,
+      undefined,
+      {
+        signal,
+        maxHeaderSize,
+      },
+      body,
+    ),
   limiter: outboundConnections,
 };
 
@@ -98,10 +106,11 @@ async function consumeBoundedBody(
 
 export async function requestBounded(
   target: URL,
-  method: "GET" | "HEAD",
+  method: "GET" | "HEAD" | "POST",
   timeoutMs: number,
   headers: OutgoingHttpHeaders = {},
   dependencies: BoundedRequestDependencies = defaultDependencies,
+  body?: Buffer,
 ): Promise<BoundedResponse> {
   const controller = new AbortController();
   let timer: NodeJS.Timeout | undefined;
@@ -127,11 +136,12 @@ export async function requestBounded(
           headers,
           controller.signal,
           MAX_RESPONSE_HEADER_BYTES,
+          body,
         );
-        const body = await consumeBoundedBody(response);
+        const responseBody = await consumeBoundedBody(response);
         return {
           statusCode: response.statusCode ?? 0,
-          ...body,
+          ...responseBody,
         };
       })(),
       deadline,

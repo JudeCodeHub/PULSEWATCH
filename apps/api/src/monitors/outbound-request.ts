@@ -34,10 +34,11 @@ const defaultDependencies: SingleHopRequestDependencies = {
 
 export async function requestSingleHop(
   target: URL,
-  method: "GET" | "HEAD",
+  method: "GET" | "HEAD" | "POST",
   headers: OutgoingHttpHeaders = {},
   dependencies: SingleHopRequestDependencies = defaultDependencies,
   limits: SingleHopRequestLimits = {},
+  body?: Buffer,
 ): Promise<IncomingMessage> {
   limits.signal?.throwIfAborted();
   const connection = await dependencies.connect(target);
@@ -69,7 +70,11 @@ export async function requestSingleHop(
           port: target.port || undefined,
           method,
           path: `${target.pathname}${target.search}`,
-          headers: { ...headers, host: connection.hostHeader },
+          headers: {
+            ...headers,
+            ...(body ? { "content-length": String(body.length) } : {}),
+            host: connection.hostHeader,
+          },
           setHost: false,
           agent: false,
           maxHeaderSize: limits.maxHeaderSize,
@@ -90,6 +95,6 @@ export async function requestSingleHop(
     }
     request.once("error", failed);
     limits.signal?.addEventListener("abort", aborted, { once: true });
-    request.end();
+    request.end(body);
   });
 }

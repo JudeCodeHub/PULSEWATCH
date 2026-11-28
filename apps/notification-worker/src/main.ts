@@ -9,6 +9,7 @@ import {
   createLocalEmailProvider,
   processClaimedEmailDelivery,
 } from "./email-delivery.js";
+import { processClaimedWebhookDelivery } from "./webhook-delivery.js";
 
 async function bootstrap() {
   try {
@@ -34,10 +35,23 @@ async function bootstrap() {
       database,
       signals: process,
       log: (message) => console.info(message),
-      processDelivery: (claim) =>
-        processClaimedEmailDelivery(database, claim, emailProvider, {
-          webOrigin: process.env.WEB_ORIGIN ?? "http://localhost:3000",
-        }),
+      processDelivery: async (claim) => {
+        const destination = await database.alertDestination.findFirst({
+          where: {
+            id: claim.destinationId,
+            workspaceId: claim.workspaceId,
+          },
+          select: { type: true },
+        });
+        if (!destination) throw new Error("DESTINATION_NOT_FOUND");
+        if (destination.type === "EMAIL") {
+          await processClaimedEmailDelivery(database, claim, emailProvider, {
+            webOrigin: process.env.WEB_ORIGIN ?? "http://localhost:3000",
+          });
+          return;
+        }
+        await processClaimedWebhookDelivery(database, claim);
+      },
     });
   } finally {
     await database.$disconnect();
