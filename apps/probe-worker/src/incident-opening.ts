@@ -35,6 +35,7 @@ interface LockedState {
   activeIncidentId: string | null;
   failureThreshold: number;
   recoveryThreshold: number;
+  lastScheduledAt: Date | null;
 }
 
 async function appendIncidentEvent(
@@ -97,8 +98,9 @@ export async function applyEndpointResult(
       state.failure_streak AS "failureStreak",
       state.recovery_streak AS "recoveryStreak",
       state.active_incident_id AS "activeIncidentId",
-      monitor.failure_threshold AS "failureThreshold"
-      , monitor.recovery_threshold AS "recoveryThreshold"
+      state.last_scheduled_at AS "lastScheduledAt",
+      monitor.failure_threshold AS "failureThreshold",
+      monitor.recovery_threshold AS "recoveryThreshold"
     FROM monitor_state AS state
     INNER JOIN monitors AS monitor ON monitor.id = state.monitor_id
     WHERE state.monitor_id = ${run.monitorId}::uuid
@@ -129,15 +131,54 @@ export async function applyEndpointResult(
     FOR SHARE OF window, link
   `;
   if (maintenance[0]) {
+    if (current.activeIncidentId && current.recoveryStreak > 0) {
+      await transaction.incident.update({
+        where: { id: current.activeIncidentId },
+        data: { recoveryStartedAt: null },
+      });
+    }
     await transaction.monitorState.update({
       where: { monitorId: run.monitorId },
       data: {
         lastScheduledAt: run.scheduledAt,
         lastResultAt: observation.completedAt,
+        failureStreak: 0,
+        recoveryStreak: 0,
         version: { increment: 1 },
       },
     });
     return true;
+  }
+
+  const crossedBoundaries = await transaction.$queryRaw<
+    Array<{ boundaryAt: Date }>
+  >`
+    SELECT LEAST(window.ends_at, COALESCE(window.cancelled_at, window.ends_at)) AS "boundaryAt"
+    FROM maintenance_windows AS window
+    INNER JOIN maintenance_monitors AS link
+      ON link.workspace_id = window.workspace_id
+      AND link.maintenance_id = window.id
+    WHERE window.workspace_id = ${run.workspaceId}::uuid
+      AND link.monitor_id = ${run.monitorId}::uuid
+      AND window.starts_at < LEAST(window.ends_at, COALESCE(window.cancelled_at, window.ends_at))
+      AND LEAST(window.ends_at, COALESCE(window.cancelled_at, window.ends_at)) <= ${run.scheduledAt}
+      AND (
+        ${current.lastScheduledAt}::timestamptz IS NULL
+        OR LEAST(window.ends_at, COALESCE(window.cancelled_at, window.ends_at)) > ${current.lastScheduledAt}
+      )
+    ORDER BY "boundaryAt" DESC
+    LIMIT 1
+    FOR SHARE OF window, link
+  `;
+  if (crossedBoundaries[0]) {
+    if (current.activeIncidentId && current.recoveryStreak > 0) {
+      await transaction.incident.update({
+        where: { id: current.activeIncidentId },
+        data: { recoveryStartedAt: null },
+      });
+    }
+    current.failureStreak = 0;
+    current.recoveryStreak = 0;
   }
 
   const monitoringUnknown =
