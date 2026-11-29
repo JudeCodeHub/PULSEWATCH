@@ -162,6 +162,7 @@ model Workspace {
   notificationEvents     NotificationEvent[]
   notificationDeliveries NotificationDelivery[]
   auditLogs              AuditLog[]
+  hourlyRollups          HourlyRollup[]
 
   @@map("workspaces")
 }
@@ -223,6 +224,7 @@ model Monitor {
   maintenanceWindows     MaintenanceMonitor[]
   alertSubscriptions     AlertSubscription[]
   configurationIntervals MonitorConfigurationInterval[]
+  hourlyRollups          HourlyRollup[]
 
   @@unique([workspaceId, id], map: "monitors_workspace_id_id_key")
   @@index([workspaceId, enabled, nextDueAt], map: "monitors_workspace_schedule_idx")
@@ -362,6 +364,28 @@ model CheckResult {
   @@unique([runId, workspaceId, monitorId, scheduledAt], map: "check_results_run_identity_key")
   @@index([monitorId, scheduledAt(sort: Desc)], map: "check_results_monitor_scheduled_idx")
   @@map("check_results")
+}
+
+model HourlyRollup {
+  id           String    @id @default(uuid()) @db.Uuid
+  workspaceId  String    @map("workspace_id") @db.Uuid
+  monitorId    String    @map("monitor_id") @db.Uuid
+  bucketStart  DateTime  @map("bucket_start") @db.Timestamptz(6)
+  healthyMs    Int       @map("healthy_ms")
+  failedMs     Int       @map("failed_ms")
+  unknownMs    Int       @map("unknown_ms")
+  excludedMs   Int       @map("excluded_ms")
+  latencySumMs BigInt    @map("latency_sum_ms")
+  latencyCount Int       @map("latency_count")
+  maxLatencyMs Int?      @map("max_latency_ms")
+  failureCount Int       @map("failure_count")
+  calculatedAt DateTime  @map("calculated_at") @db.Timestamptz(6)
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  monitor      Monitor   @relation(fields: [workspaceId, monitorId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([monitorId, bucketStart], map: "hourly_rollups_monitor_bucket_key")
+  @@index([workspaceId, monitorId, bucketStart], map: "hourly_rollups_workspace_monitor_bucket_idx")
+  @@map("hourly_rollups")
 }
 
 model OutboxEvent {
