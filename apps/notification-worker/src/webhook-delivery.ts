@@ -6,6 +6,16 @@ import { createSignedWebhookRequest } from "./webhook-payload.js";
 
 export type WebhookSender = typeof sendWebhookSafely;
 
+export class WebhookHttpError extends Error {
+  constructor(
+    readonly statusCode: number,
+    readonly retryAfter: string | null,
+  ) {
+    super("Webhook returned a non-success HTTP status.");
+    this.name = "WebhookHttpError";
+  }
+}
+
 export async function processClaimedWebhookDelivery(
   database: DatabaseClient,
   claim: ClaimedDelivery,
@@ -71,7 +81,7 @@ export async function processClaimedWebhookDelivery(
     timeoutMs: 10_000,
   });
   if (response.statusCode < 200 || response.statusCode > 299) {
-    throw new Error(`WEBHOOK_HTTP_${response.statusCode}`);
+    throw new WebhookHttpError(response.statusCode, response.retryAfter);
   }
   const completedAt = now();
   await database.$transaction(async (transaction) => {

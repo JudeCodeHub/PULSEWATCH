@@ -1,12 +1,8 @@
 import type { DatabaseClient } from "@pulsewatch/database";
-import {
-  claimNextDelivery,
-  releaseDeliveryClaim,
-  type ClaimedDelivery,
-} from "./delivery-claim.js";
+import { claimNextDelivery, type ClaimedDelivery } from "./delivery-claim.js";
+import { handleDeliveryFailure } from "./retry-policy.js";
 
 const IDLE_DELAY_MS = 1_000;
-const UNAVAILABLE_RETRY_MS = 30_000;
 
 interface WorkerSignals {
   once(event: "SIGINT" | "SIGTERM", listener: () => void): unknown;
@@ -36,12 +32,8 @@ export async function runNotificationWorker(options: {
       }
       try {
         await options.processDelivery(claim);
-      } catch {
-        await releaseDeliveryClaim(
-          options.database,
-          claim,
-          new Date(Date.now() + UNAVAILABLE_RETRY_MS),
-        );
+      } catch (error) {
+        await handleDeliveryFailure(options.database, claim, error);
       }
     }
   } finally {
