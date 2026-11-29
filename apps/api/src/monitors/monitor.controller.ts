@@ -67,6 +67,22 @@ export class MonitorController {
     );
   }
 
+  @Post("test-configuration")
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_MONITORS)
+  @ApiOperation({ summary: "Safely test an unsaved monitor configuration" })
+  testConfiguration(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Body() input: CreateMonitorDto,
+    @Req() request: WorkspaceRequest,
+  ) {
+    return this.manualTests.testConfiguration(
+      workspaceId,
+      request.session!.userId,
+      input,
+    );
+  }
+
   @Get()
   @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
   @RequireWorkspacePermission(WorkspacePermission.READ)

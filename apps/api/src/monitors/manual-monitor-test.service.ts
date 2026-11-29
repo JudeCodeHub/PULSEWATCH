@@ -17,6 +17,7 @@ import {
   type ClassifiedProbeInput,
   type ClassifiedProbeResult,
 } from "./probe-outcome.js";
+import type { CreateMonitorDto } from "./monitor.dto.js";
 
 const MANUAL_TEST_COOLDOWN_MS = 30_000;
 
@@ -104,6 +105,48 @@ export class ManualMonitorTestService {
       headers,
       acceptedStatusRanges: acceptedStatusRanges(monitor.assertions),
       maxLatencyMs: monitor.maxLatencyMs,
+    });
+    return { ...result, testedAt };
+  }
+
+  async testConfiguration(
+    workspaceId: string,
+    actorId: string,
+    input: CreateMonitorDto,
+    execute: (
+      input: ClassifiedProbeInput,
+    ) => Promise<ClassifiedProbeResult> = runClassifiedProbe,
+  ) {
+    const cooldown = await this.throttle
+      .claimCooldown(
+        "monitor-test-draft",
+        `${workspaceId}:${actorId}`,
+        MANUAL_TEST_COOLDOWN_MS,
+      )
+      .catch(() => {
+        throw new ServiceUnavailableException({
+          code: "MANUAL_TEST_UNAVAILABLE",
+          message: "Manual monitor testing is temporarily unavailable.",
+        });
+      });
+    if (!cooldown.allowed) {
+      throw new HttpException(
+        {
+          code: "MANUAL_TEST_RATE_LIMITED",
+          message: "A configuration was tested recently. Try again later.",
+          retryAfter: cooldown.retryAfter,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    const testedAt = new Date();
+    const result = await execute({
+      url: input.url,
+      method: input.method,
+      timeoutMs: input.timeoutMs,
+      headers: input.headers ?? {},
+      acceptedStatusRanges: input.assertions.acceptedStatusRanges,
+      maxLatencyMs: input.maxLatencyMs ?? null,
     });
     return { ...result, testedAt };
   }
