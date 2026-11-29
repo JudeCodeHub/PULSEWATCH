@@ -481,6 +481,7 @@ model NotificationDelivery {
 
   @@unique([eventId, destinationId], map: "notification_deliveries_event_destination_key")
   @@index([status, nextAttemptAt, claimExpiresAt], map: "notification_deliveries_status_retry_idx")
+  @@index([workspaceId, destinationId, status, eventId], map: "notification_deliveries_destination_order_idx")
   @@map("notification_deliveries")
 }
 

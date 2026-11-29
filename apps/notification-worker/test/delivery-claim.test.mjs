@@ -38,11 +38,43 @@ test("delivery claims use skip-locked leases and return persisted ownership", as
   );
   assert.match(sql, /FOR UPDATE SKIP LOCKED/u);
   assert.match(sql, /claim_expires_at/u);
+  assert.match(
+    sql,
+    /earlier_delivery\.destination_id = delivery\.destination_id/u,
+  );
+  assert.match(sql, /earlier_event\.incident_id = event\.incident_id/u);
+  assert.match(
+    sql,
+    /earlier_event\.transition_sequence < event\.transition_sequence/u,
+  );
+  assert.match(sql, /earlier_delivery\.status IN \('PENDING', 'RETRYING'\)/u);
   assert.equal(values.includes(now), true);
   assert.equal(claim.claimToken, "55555555-5555-4555-8555-555555555555");
   assert.equal(
     claim.claimExpiresAt.getTime() - claim.claimedAt.getTime(),
     DELIVERY_CLAIM_TTL_MS,
+  );
+});
+
+test("ordering is scoped to the same incident and destination", async () => {
+  let sql;
+  const database = {
+    notificationDelivery: { updateMany: async () => ({ count: 0 }) },
+    $queryRaw: async (strings) => {
+      sql = strings.join("?");
+      return [];
+    },
+  };
+  assert.equal(await claimNextDelivery(database, now), null);
+  assert.match(sql, /earlier_delivery\.workspace_id = delivery\.workspace_id/u);
+  assert.match(
+    sql,
+    /earlier_delivery\.destination_id = delivery\.destination_id/u,
+  );
+  assert.match(sql, /earlier_event\.incident_id = event\.incident_id/u);
+  assert.doesNotMatch(
+    sql,
+    /earlier_event\.workspace_id = event\.workspace_id/u,
   );
 });
 
