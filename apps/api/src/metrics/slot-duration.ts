@@ -42,6 +42,14 @@ export interface ObservedAvailabilityMetrics {
   eligibleMs: number;
 }
 
+export interface AvailabilityResponse {
+  availabilityPercent: number | "N/A";
+  coveragePercent: number | "N/A";
+  coverageStatus: "COMPLETE" | "INCOMPLETE" | "NO_DATA";
+}
+
+const COMPLETE_COVERAGE_PERCENT = 95;
+
 function instant(value: Date, field: string) {
   const milliseconds = value.getTime();
   if (!Number.isFinite(milliseconds)) {
@@ -220,5 +228,22 @@ export function calculateObservedAvailability(
         : (observedMs / durations.eligibleMs) * 100,
     observedMs,
     eligibleMs: durations.eligibleMs,
+  };
+}
+
+export function buildAvailabilityResponse(
+  metrics: ObservedAvailabilityMetrics,
+): AvailabilityResponse {
+  const coverageStatus =
+    metrics.coveragePercent === null
+      ? "NO_DATA"
+      : metrics.coveragePercent < COMPLETE_COVERAGE_PERCENT
+        ? "INCOMPLETE"
+        : "COMPLETE";
+
+  return {
+    availabilityPercent: metrics.availabilityPercent ?? "N/A",
+    coveragePercent: metrics.coveragePercent ?? "N/A",
+    coverageStatus,
   };
 }
