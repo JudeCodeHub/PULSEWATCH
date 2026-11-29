@@ -196,36 +196,54 @@ model Invitation {
 }
 
 model Monitor {
-  id                 String               @id @default(uuid()) @db.Uuid
-  workspaceId        String               @map("workspace_id") @db.Uuid
-  name               String               @db.VarChar(100)
-  url                String               @db.VarChar(2048)
-  method             MonitorMethod        @default(GET)
-  intervalSeconds    Int                  @map("interval_seconds")
-  timeoutMs          Int                  @default(10000) @map("timeout_ms")
-  assertions         Json                 @default("{\"acceptedStatusRanges\":[{\"from\":200,\"to\":299}]}") @db.JsonB
-  maxLatencyMs       Int?                 @map("max_latency_ms")
-  failureThreshold   Int                  @default(3) @map("failure_threshold")
-  recoveryThreshold  Int                  @default(2) @map("recovery_threshold")
-  tags               String[]             @default([])
-  version            Int                  @default(1)
-  generation         Int                  @default(1)
-  nextDueAt          DateTime?            @map("next_due_at") @db.Timestamptz(6)
-  enabled            Boolean              @default(true)
-  deletedAt          DateTime?            @map("deleted_at") @db.Timestamptz(6)
-  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
-  workspace          Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  secret             MonitorSecret?
-  state              MonitorState?
-  runs               CheckRun[]
-  incidents          Incident[]
-  maintenanceWindows MaintenanceMonitor[]
-  alertSubscriptions AlertSubscription[]
+  id                     String                         @id @default(uuid()) @db.Uuid
+  workspaceId            String                         @map("workspace_id") @db.Uuid
+  name                   String                         @db.VarChar(100)
+  url                    String                         @db.VarChar(2048)
+  method                 MonitorMethod                  @default(GET)
+  intervalSeconds        Int                            @map("interval_seconds")
+  timeoutMs              Int                            @default(10000) @map("timeout_ms")
+  assertions             Json                           @default("{\"acceptedStatusRanges\":[{\"from\":200,\"to\":299}]}") @db.JsonB
+  maxLatencyMs           Int?                           @map("max_latency_ms")
+  failureThreshold       Int                            @default(3) @map("failure_threshold")
+  recoveryThreshold      Int                            @default(2) @map("recovery_threshold")
+  tags                   String[]                       @default([])
+  version                Int                            @default(1)
+  generation             Int                            @default(1)
+  nextDueAt              DateTime?                      @map("next_due_at") @db.Timestamptz(6)
+  enabled                Boolean                        @default(true)
+  deletedAt              DateTime?                      @map("deleted_at") @db.Timestamptz(6)
+  createdAt              DateTime                       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime                       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace              Workspace                      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  secret                 MonitorSecret?
+  state                  MonitorState?
+  runs                   CheckRun[]
+  incidents              Incident[]
+  maintenanceWindows     MaintenanceMonitor[]
+  alertSubscriptions     AlertSubscription[]
+  configurationIntervals MonitorConfigurationInterval[]
 
   @@unique([workspaceId, id], map: "monitors_workspace_id_id_key")
   @@index([workspaceId, enabled, nextDueAt], map: "monitors_workspace_schedule_idx")
   @@map("monitors")
+}
+
+model MonitorConfigurationInterval {
+  id              String    @id @default(uuid()) @db.Uuid
+  workspaceId     String    @map("workspace_id") @db.Uuid
+  monitorId       String    @map("monitor_id") @db.Uuid
+  generation      Int
+  intervalSeconds Int       @map("interval_seconds")
+  paused          Boolean
+  effectiveFrom   DateTime  @map("effective_from") @db.Timestamptz(6)
+  effectiveTo     DateTime? @map("effective_to") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  monitor         Monitor   @relation(fields: [workspaceId, monitorId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([monitorId, generation], map: "monitor_configuration_intervals_generation_key")
+  @@index([workspaceId, monitorId, effectiveFrom], map: "monitor_configuration_intervals_history_idx")
+  @@map("monitor_configuration_intervals")
 }
 
 model MaintenanceWindow {

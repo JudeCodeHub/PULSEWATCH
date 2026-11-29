@@ -37,6 +37,7 @@ function idempotentService() {
       }),
     },
     monitorState: { create: async () => undefined },
+    monitorConfigurationInterval: { create: async () => undefined },
     auditLog: { create: async () => ({ id: "audit-id" }) },
   };
   const db = {

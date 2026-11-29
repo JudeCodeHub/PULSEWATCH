@@ -8,9 +8,16 @@ import { MonitorService } from "../dist/monitors/monitor.service.js";
 test("execution edits increment version and generation and reset streaks", async () => {
   let updateData;
   let stateData;
+  let closedInterval;
+  let openedInterval;
   const transaction = {
     monitor: {
-      findFirst: async () => ({ version: 4, enabled: true }),
+      findFirst: async () => ({
+        version: 4,
+        enabled: true,
+        intervalSeconds: 60,
+        generation: 2,
+      }),
       updateMany: async ({ data }) => {
         updateData = data;
         return { count: 1 };
@@ -24,6 +31,13 @@ test("execution edits increment version and generation and reset streaks", async
     },
     monitorState: {
       update: async ({ data }) => void (stateData = data),
+    },
+    monitorConfigurationInterval: {
+      updateMany: async (input) => {
+        closedInterval = input;
+        return { count: 1 };
+      },
+      create: async (input) => void (openedInterval = input),
     },
     auditLog: { create: async () => ({ id: "audit-id" }) },
   };
@@ -44,13 +58,22 @@ test("execution edits increment version and generation and reset streaks", async
   assert.equal("activeIncidentId" in stateData, false);
   assert.equal(result.state.activeIncidentId, "incident-id");
   assert.equal(result.version, 5);
+  assert.equal(closedInterval.data.effectiveTo instanceof Date, true);
+  assert.equal(openedInterval.data.generation, 3);
+  assert.equal(openedInterval.data.intervalSeconds, 60);
+  assert.equal(openedInterval.data.paused, false);
 });
 
 test("display edits preserve generation and stale versions return conflict", async () => {
   let updateData;
   const transaction = {
     monitor: {
-      findFirst: async () => ({ version: 2, enabled: true }),
+      findFirst: async () => ({
+        version: 2,
+        enabled: true,
+        intervalSeconds: 60,
+        generation: 1,
+      }),
       updateMany: async ({ data }) => {
         updateData = data;
         return { count: 1 };

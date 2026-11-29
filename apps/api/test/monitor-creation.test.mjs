@@ -6,6 +6,7 @@ import { MonitorService } from "../dist/monitors/monitor.service.js";
 
 function serviceWithCount(count) {
   const writes = [];
+  const intervals = [];
   const transaction = {
     $executeRaw: async () => void writes.push("lock"),
     membership: { findFirst: async () => ({ userId: "member-id" }) },
@@ -19,10 +20,17 @@ function serviceWithCount(count) {
     monitorState: {
       create: async () => void writes.push("state"),
     },
+    monitorConfigurationInterval: {
+      create: async ({ data }) => {
+        intervals.push(data);
+        writes.push("configuration-interval");
+      },
+    },
     auditLog: { create: async () => ({ id: "audit-id" }) },
   };
   return {
     writes,
+    intervals,
     service: new MonitorService({
       db: { $transaction: async (work) => work(transaction) },
     }),
@@ -30,7 +38,7 @@ function serviceWithCount(count) {
 }
 
 test("verified members create monitor and initial state atomically", async () => {
-  const { service, writes } = serviceWithCount(49);
+  const { service, writes, intervals } = serviceWithCount(49);
   const input = plainToInstance(CreateMonitorDto, {
     name: "API health",
     url: "https://api.example.com/health",
@@ -42,9 +50,17 @@ test("verified members create monitor and initial state atomically", async () =>
     input,
     "request-id",
   );
-  assert.deepEqual(writes, ["lock", "monitor", "state"]);
+  assert.deepEqual(writes, [
+    "lock",
+    "monitor",
+    "state",
+    "configuration-interval",
+  ]);
   assert.equal(monitor.hasCustomHeaders, false);
   assert.equal(monitor.nextDueAt instanceof Date, true);
+  assert.equal(intervals[0].generation, 1);
+  assert.equal(intervals[0].intervalSeconds, 60);
+  assert.equal(intervals[0].paused, false);
 });
 
 test("transactional quota rejects the fifty-first active monitor", async () => {

@@ -12,11 +12,20 @@ function serviceAndWrites() {
   const writes = [];
   const transaction = {
     monitor: {
-      findFirst: async () => ({ version: 1, enabled: true }),
+      findFirst: async () => ({
+        version: 1,
+        enabled: true,
+        intervalSeconds: 60,
+        generation: 1,
+      }),
       updateMany: async () => ({ count: 1 }),
       findUniqueOrThrow: async () => ({ id: "monitor-id", version: 2 }),
     },
     monitorState: { update: async () => ({ monitorId: "monitor-id" }) },
+    monitorConfigurationInterval: {
+      updateMany: async () => ({ count: 1 }),
+      create: async () => ({ id: "interval-id" }),
+    },
     monitorSecret: {
       upsert: async (input) =>
         void writes.push({ operation: "replace", input }),

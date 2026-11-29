@@ -6,6 +6,12 @@ function serviceAndWrites() {
   const writes = {};
   const transaction = {
     monitor: {
+      findFirst: async () => ({
+        id: "monitor-id",
+        version: 1,
+        generation: 1,
+        intervalSeconds: 60,
+      }),
       updateMany: async ({ data }) => {
         writes.monitor = data;
         return { count: 1 };
@@ -19,6 +25,13 @@ function serviceAndWrites() {
     },
     monitorState: {
       update: async ({ data }) => void (writes.state = data),
+    },
+    monitorConfigurationInterval: {
+      updateMany: async ({ data }) => {
+        writes.closedInterval = data;
+        return { count: 1 };
+      },
+      create: async ({ data }) => void (writes.openedInterval = data),
     },
     auditLog: {
       create: async ({ data }) => {
@@ -55,6 +68,8 @@ test("pause stops scheduling and resets streaks without resolving incidents", as
   });
   assert.equal(result.state.activeIncidentId, "incident-id");
   assert.equal(writes.audit.action, "monitor.paused");
+  assert.equal(writes.openedInterval.paused, true);
+  assert.equal(writes.openedInterval.generation, 2);
 });
 
 test("resume requires fresh observations and schedules a prompt run", async () => {
@@ -73,4 +88,7 @@ test("resume requires fresh observations and schedules a prompt run", async () =
   assert.equal(writes.monitor.nextDueAt, now);
   assert.equal(writes.state.health, "PENDING");
   assert.equal(writes.audit.action, "monitor.resumed");
+  assert.equal(writes.closedInterval.effectiveTo, now);
+  assert.equal(writes.openedInterval.effectiveFrom, now);
+  assert.equal(writes.openedInterval.paused, false);
 });

@@ -17,6 +17,12 @@ test("monitor deletion tombstones identity and invalidates queued execution", as
     monitorState: {
       update: async ({ data }) => void (writes.state = data),
     },
+    monitorConfigurationInterval: {
+      updateMany: async (input) => {
+        writes.configurationInterval = input;
+        return { count: 1 };
+      },
+    },
     auditLog: {
       create: async ({ data }) => void (writes.audit = data),
     },
@@ -45,4 +51,5 @@ test("monitor deletion tombstones identity and invalidates queued execution", as
   assert.equal(writes.state.health, "PAUSED");
   assert.equal(writes.audit.action, "monitor.deleted");
   assert.equal(writes.audit.resourceId, "monitor-id");
+  assert.equal(writes.configurationInterval.data.effectiveTo, now);
 });
