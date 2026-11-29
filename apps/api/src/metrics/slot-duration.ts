@@ -1,0 +1,108 @@
+export type SlotDurationCategory =
+  "HEALTHY" | "FAILED" | "UNKNOWN" | "EXCLUDED";
+
+export interface ReportingWindow {
+  startsAt: Date;
+  endsAt: Date;
+}
+
+export interface ExpectedSlot {
+  startsAt: Date;
+  endsAt: Date;
+  outcome?: "SUCCESS" | "FAILURE" | "SYSTEM_ERROR" | "SKIPPED" | null;
+  failureCategory?:
+    "ENDPOINT" | "BLOCKED_TARGET" | "WORKER" | "LOCAL_INFRASTRUCTURE" | null;
+  excluded?: boolean;
+}
+
+export interface ClassifiedSlot extends ExpectedSlot {
+  category: SlotDurationCategory;
+  durationMs: number;
+}
+
+export interface SlotDurationTotals {
+  windowMs: number;
+  healthyMs: number;
+  failedMs: number;
+  unknownMs: number;
+  excludedMs: number;
+  eligibleMs: number;
+  slots: ClassifiedSlot[];
+}
+
+function instant(value: Date, field: string) {
+  const milliseconds = value.getTime();
+  if (!Number.isFinite(milliseconds)) {
+    throw new TypeError(`${field} must be a valid instant.`);
+  }
+  return milliseconds;
+}
+
+export function classifyExpectedSlot(slot: ExpectedSlot): SlotDurationCategory {
+  if (slot.excluded) return "EXCLUDED";
+  if (slot.outcome === "SUCCESS") return "HEALTHY";
+  if (slot.outcome === "FAILURE" && slot.failureCategory === "ENDPOINT") {
+    return "FAILED";
+  }
+  return "UNKNOWN";
+}
+
+export function classifySlotDurations(
+  window: ReportingWindow,
+  slots: readonly ExpectedSlot[],
+): SlotDurationTotals {
+  const windowStart = instant(window.startsAt, "window.startsAt");
+  const windowEnd = instant(window.endsAt, "window.endsAt");
+  if (windowEnd <= windowStart) {
+    throw new RangeError("Reporting window must have positive duration.");
+  }
+  if (slots.length === 0) {
+    throw new RangeError("Expected slots must cover the reporting window.");
+  }
+
+  let boundary = windowStart;
+  const totals = {
+    healthyMs: 0,
+    failedMs: 0,
+    unknownMs: 0,
+    excludedMs: 0,
+  };
+  const classified = slots.map((slot, index): ClassifiedSlot => {
+    const startsAt = instant(slot.startsAt, `slots[${index}].startsAt`);
+    const endsAt = instant(slot.endsAt, `slots[${index}].endsAt`);
+    if (startsAt !== boundary) {
+      throw new RangeError(
+        startsAt < boundary
+          ? "Expected slots overlap."
+          : "Expected slots contain a gap.",
+      );
+    }
+    if (endsAt <= startsAt || endsAt > windowEnd) {
+      throw new RangeError("Expected slot has an invalid boundary.");
+    }
+    const durationMs = endsAt - startsAt;
+    const category = classifyExpectedSlot(slot);
+    if (category === "HEALTHY") totals.healthyMs += durationMs;
+    else if (category === "FAILED") totals.failedMs += durationMs;
+    else if (category === "UNKNOWN") totals.unknownMs += durationMs;
+    else totals.excludedMs += durationMs;
+    boundary = endsAt;
+    return { ...slot, category, durationMs };
+  });
+  if (boundary !== windowEnd) {
+    throw new RangeError("Expected slots do not reach the reporting boundary.");
+  }
+
+  const windowMs = windowEnd - windowStart;
+  const classifiedMs =
+    totals.healthyMs + totals.failedMs + totals.unknownMs + totals.excludedMs;
+  if (classifiedMs !== windowMs) {
+    throw new Error("SLOT_DURATION_PARTITION_MISMATCH");
+  }
+  return {
+    windowMs,
+    ...totals,
+    eligibleMs: windowMs - totals.excludedMs,
+    slots: classified,
+  };
+}
