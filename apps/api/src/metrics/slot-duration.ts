@@ -30,6 +30,13 @@ export interface SlotDurationTotals {
   slots: ClassifiedSlot[];
 }
 
+export interface ObservedAvailabilityMetrics {
+  availabilityPercent: number | null;
+  coveragePercent: number | null;
+  observedMs: number;
+  eligibleMs: number;
+}
+
 function instant(value: Date, field: string) {
   const milliseconds = value.getTime();
   if (!Number.isFinite(milliseconds)) {
@@ -104,5 +111,40 @@ export function classifySlotDurations(
     ...totals,
     eligibleMs: windowMs - totals.excludedMs,
     slots: classified,
+  };
+}
+
+export function calculateObservedAvailability(
+  durations: Pick<
+    SlotDurationTotals,
+    "healthyMs" | "failedMs" | "unknownMs" | "eligibleMs"
+  >,
+): ObservedAvailabilityMetrics {
+  const values = [
+    durations.healthyMs,
+    durations.failedMs,
+    durations.unknownMs,
+    durations.eligibleMs,
+  ];
+  if (values.some((value) => !Number.isFinite(value) || value < 0)) {
+    throw new RangeError("Duration totals must be finite and non-negative.");
+  }
+
+  const observedMs = durations.healthyMs + durations.failedMs;
+  if (observedMs + durations.unknownMs !== durations.eligibleMs) {
+    throw new RangeError(
+      "Eligible duration must equal observed plus unknown duration.",
+    );
+  }
+
+  return {
+    availabilityPercent:
+      observedMs === 0 ? null : (durations.healthyMs / observedMs) * 100,
+    coveragePercent:
+      durations.eligibleMs === 0
+        ? null
+        : (observedMs / durations.eligibleMs) * 100,
+    observedMs,
+    eligibleMs: durations.eligibleMs,
   };
 }
