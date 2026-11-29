@@ -42,26 +42,40 @@ export function createSignedWebhookRequest(input: {
   payload: Prisma.JsonValue;
   signingSecret: string;
   timestamp?: Date;
+  coalescedPayload?: Prisma.JsonValue | null;
 }): SignedWebhookRequest {
   const payload = notificationPayload(input.payload);
-  const eventType =
-    payload.eventType === "OPENED" ? "incident.opened" : "incident.resolved";
+  const resolved = input.coalescedPayload
+    ? notificationPayload(input.coalescedPayload)
+    : null;
+  if (resolved && resolved.incidentId !== payload.incidentId) {
+    throw new Error("MISMATCHED_COALESCED_EVENT");
+  }
+  const eventType = resolved
+    ? "incident.opened_and_resolved"
+    : payload.eventType === "OPENED"
+      ? "incident.opened"
+      : "incident.resolved";
   const body = {
     schemaVersion: WEBHOOK_SCHEMA_VERSION,
     eventId: input.eventId,
     eventType,
     occurredAt: new Date(payload.occurredAt).toISOString(),
+    ...(resolved
+      ? { resolvedAt: new Date(resolved.occurredAt).toISOString() }
+      : {}),
     workspaceId: payload.workspaceId,
     incident: {
       id: payload.incidentId,
-      status: payload.eventType === "OPENED" ? "OPEN" : "RESOLVED",
+      status: payload.eventType === "OPENED" && !resolved ? "OPEN" : "RESOLVED",
     },
     monitor: {
       id: payload.monitorId,
       name: payload.monitorName,
     },
-    summary:
-      payload.eventType === "OPENED"
+    summary: resolved
+      ? `${payload.monitorName} opened an incident and recovered before the first notification attempt.`
+      : payload.eventType === "OPENED"
         ? `${payload.monitorName} opened an incident.`
         : `${payload.monitorName} recovered and the incident was resolved.`,
   };

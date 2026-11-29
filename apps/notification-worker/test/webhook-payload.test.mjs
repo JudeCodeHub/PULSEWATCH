@@ -78,3 +78,22 @@ test("resolved webhooks use the same schema with resolved semantics", () => {
   assert.equal(body.eventType, "incident.resolved");
   assert.equal(body.incident.status, "RESOLVED");
 });
+
+test("coalesced webhooks retain the opening event ID and add recovery", () => {
+  const signed = createSignedWebhookRequest({
+    eventId,
+    payload,
+    coalescedPayload: {
+      ...payload,
+      eventType: "RESOLVED",
+      occurredAt: "2026-01-01T00:05:00.000Z",
+    },
+    signingSecret: secret,
+    timestamp,
+  });
+  const body = JSON.parse(signed.rawBody.toString("utf8"));
+  assert.equal(body.eventId, eventId);
+  assert.equal(body.eventType, "incident.opened_and_resolved");
+  assert.equal(body.incident.status, "RESOLVED");
+  assert.equal(body.resolvedAt, "2026-01-01T00:05:00.000Z");
+});

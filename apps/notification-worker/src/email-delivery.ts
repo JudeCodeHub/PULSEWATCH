@@ -47,14 +47,23 @@ export function renderIncidentEmail(
   eventId: string,
   rawPayload: Prisma.JsonValue,
   webOrigin: string,
+  resolvedPayload?: Prisma.JsonValue | null,
 ): AccountEmail {
   const payload = incidentPayload(rawPayload);
+  const resolved = resolvedPayload ? incidentPayload(resolvedPayload) : null;
+  if (resolved && resolved.incidentId !== payload.incidentId) {
+    throw new Error("MISMATCHED_COALESCED_EVENT");
+  }
   const opened = payload.eventType === "OPENED";
   const incidentUrl = new URL(
     `/workspaces/${encodeURIComponent(payload.workspaceId)}/incidents/${encodeURIComponent(payload.incidentId)}`,
     webOrigin,
   ).toString();
-  const state = opened ? "opened" : "resolved";
+  const state = resolved
+    ? "outage and recovery"
+    : opened
+      ? "opened"
+      : "resolved";
   return {
     to: "",
     subject: `PulseWatch incident ${state}`,
@@ -65,7 +74,10 @@ export function renderIncidentEmail(
       `Incident: ${payload.incidentId}`,
       `Monitor: ${payload.monitorId}`,
       `Occurred at: ${new Date(payload.occurredAt).toISOString()}`,
-      `Status: ${opened ? "OPEN" : "RESOLVED"}`,
+      ...(resolved
+        ? [`Resolved at: ${new Date(resolved.occurredAt).toISOString()}`]
+        : []),
+      `Status: ${opened && !resolved ? "OPEN" : "RESOLVED"}`,
       "",
       `View incident: ${incidentUrl}`,
     ].join("\n"),
@@ -99,6 +111,7 @@ export async function processClaimedEmailDelivery(
     select: {
       id: true,
       event: { select: { id: true, payload: true } },
+      coalescedEvent: { select: { payload: true } },
       destination: {
         select: {
           id: true,
@@ -145,6 +158,7 @@ export async function processClaimedEmailDelivery(
     delivery.event.id,
     delivery.event.payload,
     options.webOrigin,
+    delivery.coalescedEvent?.payload,
   );
   email.to = config.email ?? "";
   const startedAt = (options.now ?? (() => new Date()))();

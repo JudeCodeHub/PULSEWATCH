@@ -50,6 +50,20 @@ test("opened and resolved templates contain only intended stable fields", () => 
   assert.doesNotMatch(opened.text, /authorization|secret|monitor url/iu);
   assert.equal(resolved.subject, "PulseWatch incident resolved");
   assert.match(resolved.text, /Status: RESOLVED/u);
+
+  const combined = renderIncidentEmail(
+    eventId,
+    openedPayload,
+    "https://pulsewatch.example",
+    {
+      ...openedPayload,
+      eventType: "RESOLVED",
+      occurredAt: "2026-01-01T00:05:00.000Z",
+    },
+  );
+  assert.equal(combined.subject, "PulseWatch incident outage and recovery");
+  assert.match(combined.text, /Resolved at: 2026-01-01T00:05:00.000Z/u);
+  assert.match(combined.text, /Status: RESOLVED/u);
 });
 
 test("verified email deliveries use the provider and complete their claim", async () => {

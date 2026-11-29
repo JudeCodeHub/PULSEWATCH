@@ -1,6 +1,7 @@
 import type { DatabaseClient } from "@pulsewatch/database";
 import { claimNextDelivery, type ClaimedDelivery } from "./delivery-claim.js";
 import { handleDeliveryFailure } from "./retry-policy.js";
+import { coalesceResolvedDelivery } from "./outage-coalescing.js";
 
 const IDLE_DELAY_MS = 1_000;
 
@@ -31,6 +32,7 @@ export async function runNotificationWorker(options: {
         continue;
       }
       try {
+        await coalesceResolvedDelivery(options.database, claim);
         await options.processDelivery(claim);
       } catch (error) {
         await handleDeliveryFailure(options.database, claim, error);
