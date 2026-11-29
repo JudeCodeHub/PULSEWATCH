@@ -549,3 +549,40 @@ section p {
   border-radius: 0.5rem;
   background: #fff;
 }
+.monitor-form {
+  display: grid;
+  gap: 1.25rem;
+}
+.monitor-form__section {
+  display: grid;
+  gap: 1rem;
+  margin-top: 0;
+}
+.monitor-form select {
+  min-height: 2.75rem;
+  padding: 0.5rem;
+  border: 1px solid #819b92;
+  border-radius: 0.5rem;
+  background: #fff;
+}
+.monitor-form label {
+  display: grid;
+  gap: 0.4rem;
+  font-weight: 700;
+}
+.monitor-form__checkbox {
+  display: flex !important;
+  align-items: center;
+  font-weight: 500 !important;
+}
+.monitor-header-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 0.75rem;
+  align-items: end;
+}
+@media (max-width: 700px) {
+  .monitor-header-row {
+    grid-template-columns: 1fr;
+  }
+}
