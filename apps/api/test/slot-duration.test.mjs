@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  buildAvailabilityResponse,
   calculateObservedAvailability,
   classifyExpectedSlot,
   classifySlotDurations,
@@ -148,4 +149,52 @@ test("exclusions are clipped to the requested reporting window", () => {
 
   assert.equal(result.excludedMs, 60_000);
   assert.equal(result.healthyMs, 3 * 60_000);
+});
+
+test("unknown-only observations return N/A availability and incomplete coverage", () => {
+  const response = buildAvailabilityResponse(
+    calculateObservedAvailability({
+      healthyMs: 0,
+      failedMs: 0,
+      unknownMs: 60_000,
+      eligibleMs: 60_000,
+    }),
+  );
+
+  assert.deepEqual(response, {
+    availabilityPercent: "N/A",
+    coveragePercent: 0,
+    coverageStatus: "INCOMPLETE",
+  });
+});
+
+test("fully excluded windows return an explicit no-data response", () => {
+  const response = buildAvailabilityResponse(
+    calculateObservedAvailability({
+      healthyMs: 0,
+      failedMs: 0,
+      unknownMs: 0,
+      eligibleMs: 0,
+    }),
+  );
+
+  assert.deepEqual(response, {
+    availabilityPercent: "N/A",
+    coveragePercent: "N/A",
+    coverageStatus: "NO_DATA",
+  });
+});
+
+test("coverage at the 95 percent threshold is complete", () => {
+  const response = buildAvailabilityResponse(
+    calculateObservedAvailability({
+      healthyMs: 95,
+      failedMs: 0,
+      unknownMs: 5,
+      eligibleMs: 100,
+    }),
+  );
+
+  assert.equal(response.coveragePercent, 95);
+  assert.equal(response.coverageStatus, "COMPLETE");
 });
