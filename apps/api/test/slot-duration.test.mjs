@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  calculateObservedAvailability,
   classifyExpectedSlot,
   classifySlotDurations,
 } from "../dist/metrics/slot-duration.js";
@@ -82,4 +83,30 @@ test("gaps, overlaps, and incomplete coverage are rejected", () => {
       { startsAt: at(1), endsAt: at(2), outcome: "SUCCESS" },
     ]),
   );
+});
+
+test("observed availability and coverage exclude unknown time from success", () => {
+  const metrics = calculateObservedAvailability({
+    healthyMs: 58 * 60_000,
+    failedMs: 60_000,
+    unknownMs: 60_000,
+    eligibleMs: 60 * 60_000,
+  });
+
+  assert.equal(metrics.observedMs, 59 * 60_000);
+  assert.equal(metrics.availabilityPercent?.toFixed(2), "98.31");
+  assert.equal(metrics.coveragePercent?.toFixed(2), "98.33");
+  assert.notEqual(metrics.availabilityPercent, metrics.coveragePercent);
+});
+
+test("availability uses failures while coverage reveals unknown duration", () => {
+  const metrics = calculateObservedAvailability({
+    healthyMs: 0,
+    failedMs: 60_000,
+    unknownMs: 60_000,
+    eligibleMs: 120_000,
+  });
+
+  assert.equal(metrics.availabilityPercent, 0);
+  assert.equal(metrics.coveragePercent, 50);
 });
