@@ -1,0 +1,143 @@
+import { Injectable, NotFoundException } from "@nestjs/common";
+// Runtime import is required for Nest dependency injection.
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { DatabaseService } from "../database/database.service.js";
+import {
+  buildAvailabilityResponse,
+  calculateObservedAvailability,
+} from "./slot-duration.js";
+import type { CheckHistoryQueryDto, MetricsWindow } from "./metrics.dto.js";
+import {
+  decodeCheckHistoryCursor,
+  encodeCheckHistoryCursor,
+  resolveMetricsWindow,
+} from "./metrics-window.js";
+
+@Injectable()
+export class MetricsService {
+  constructor(private readonly database: DatabaseService) {}
+
+  async summary(
+    workspaceId: string,
+    monitorId: string,
+    window: MetricsWindow,
+    now = new Date(),
+  ) {
+    await this.requireMonitor(workspaceId, monitorId);
+    const range = resolveMetricsWindow(window, now);
+    const aggregate = await this.database.db.hourlyRollup.aggregate({
+      where: {
+        workspaceId,
+        monitorId,
+        bucketStart: { gte: range.startsAt, lt: range.endsAt },
+      },
+      _sum: {
+        healthyMs: true,
+        failedMs: true,
+        unknownMs: true,
+        excludedMs: true,
+        latencySumMs: true,
+        latencyCount: true,
+        failureCount: true,
+      },
+      _max: { maxLatencyMs: true },
+      _count: { _all: true },
+    });
+    const healthyMs = aggregate._sum.healthyMs ?? 0;
+    const failedMs = aggregate._sum.failedMs ?? 0;
+    const unknownMs = aggregate._sum.unknownMs ?? 0;
+    const excludedMs = aggregate._sum.excludedMs ?? 0;
+    const eligibleMs = healthyMs + failedMs + unknownMs;
+    const latencyCount = aggregate._sum.latencyCount ?? 0;
+    const latencySumMs = Number(aggregate._sum.latencySumMs ?? 0n);
+
+    return {
+      window,
+      startsAt: range.startsAt,
+      endsAt: range.endsAt,
+      ...buildAvailabilityResponse(
+        calculateObservedAvailability({
+          healthyMs,
+          failedMs,
+          unknownMs,
+          eligibleMs,
+        }),
+      ),
+      durations: { healthyMs, failedMs, unknownMs, excludedMs, eligibleMs },
+      latency: {
+        meanMs: latencyCount === 0 ? null : latencySumMs / latencyCount,
+        maxMs: aggregate._max.maxLatencyMs,
+        sampleCount: latencyCount,
+        failureCount: aggregate._sum.failureCount ?? 0,
+      },
+      bucketCount: aggregate._count._all,
+    };
+  }
+
+  async checkHistory(
+    workspaceId: string,
+    monitorId: string,
+    query: CheckHistoryQueryDto,
+  ) {
+    await this.requireMonitor(workspaceId, monitorId);
+    const cursor = query.cursor ? decodeCheckHistoryCursor(query.cursor) : null;
+    const rows = await this.database.db.checkResult.findMany({
+      where: {
+        workspaceId,
+        monitorId,
+        ...(cursor
+          ? {
+              OR: [
+                { scheduledAt: { lt: cursor.scheduledAt } },
+                {
+                  scheduledAt: cursor.scheduledAt,
+                  id: { lt: cursor.id },
+                },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ scheduledAt: "desc" }, { id: "desc" }],
+      take: query.limit + 1,
+      select: {
+        id: true,
+        runId: true,
+        scheduledAt: true,
+        startedAt: true,
+        completedAt: true,
+        outcome: true,
+        failureCategory: true,
+        statusCode: true,
+        durationMs: true,
+        region: true,
+        safeErrorCode: true,
+      },
+    });
+    const hasMore = rows.length > query.limit;
+    const items = hasMore ? rows.slice(0, query.limit) : rows;
+    const last = items.at(-1);
+    return {
+      items,
+      nextCursor:
+        hasMore && last
+          ? encodeCheckHistoryCursor({
+              scheduledAt: last.scheduledAt,
+              id: last.id,
+            })
+          : null,
+    };
+  }
+
+  private async requireMonitor(workspaceId: string, monitorId: string) {
+    const monitor = await this.database.db.monitor.findFirst({
+      where: { id: monitorId, workspaceId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!monitor) {
+      throw new NotFoundException({
+        code: "RESOURCE_NOT_FOUND",
+        message: "Resource not found.",
+      });
+    }
+  }
+}
