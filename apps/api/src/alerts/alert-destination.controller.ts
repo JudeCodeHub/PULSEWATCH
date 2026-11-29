@@ -46,6 +46,9 @@ import { AlertSubscriptionService } from "./alert-subscription.service.js";
 // Runtime import is required for Nest dependency injection.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { AlertDestinationTestService } from "./alert-destination-test.service.js";
+// Runtime import is required for Nest dependency injection.
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { NotificationDeliveryHistoryService } from "./notification-delivery-history.service.js";
 
 @ApiTags("Alert destinations")
 @Controller("workspaces/:workspaceId/alert-destinations")
@@ -56,6 +59,7 @@ export class AlertDestinationController {
     private readonly destinationManagement: AlertDestinationManagementService,
     private readonly subscriptions: AlertSubscriptionService,
     private readonly destinationTests: AlertDestinationTestService,
+    private readonly deliveryHistory: NotificationDeliveryHistoryService,
   ) {}
 
   @Get()
@@ -194,6 +198,33 @@ export class AlertDestinationController {
       request.session!.userId,
       getOrCreateRequestId(request),
     );
+  }
+
+  @Post(":destinationId/rotate-signing-secret")
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_CONFIGURATION)
+  @ApiOperation({ summary: "Rotate a webhook signing secret" })
+  rotateSigningSecret(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("destinationId", new ParseUUIDPipe()) destinationId: string,
+    @Req() request: WorkspaceRequest,
+  ) {
+    return this.webhookDestinations.rotateSigningSecret(
+      workspaceId,
+      destinationId,
+      request.session!.userId,
+      getOrCreateRequestId(request),
+    );
+  }
+
+  @Get("history/deliveries")
+  @UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+  @RequireWorkspacePermission(WorkspacePermission.READ)
+  @ApiOperation({ summary: "List notification delivery history" })
+  deliveryHistoryList(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+  ) {
+    return this.deliveryHistory.list(workspaceId);
   }
 }
 
