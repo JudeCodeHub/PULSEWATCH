@@ -6,6 +6,11 @@ export interface ReportingWindow {
   endsAt: Date;
 }
 
+export interface ExclusionInterval {
+  startsAt: Date;
+  endsAt: Date;
+}
+
 export interface ExpectedSlot {
   startsAt: Date;
   endsAt: Date;
@@ -112,6 +117,75 @@ export function classifySlotDurations(
     eligibleMs: windowMs - totals.excludedMs,
     slots: classified,
   };
+}
+
+export function classifySlotDurationsWithExclusions(
+  window: ReportingWindow,
+  slots: readonly ExpectedSlot[],
+  exclusions: readonly ExclusionInterval[],
+): SlotDurationTotals {
+  // Validate the original scheduled partition before introducing new boundaries.
+  classifySlotDurations(window, slots);
+
+  const windowStart = instant(window.startsAt, "window.startsAt");
+  const windowEnd = instant(window.endsAt, "window.endsAt");
+  const union = exclusions
+    .map((interval, index) => {
+      const startsAt = instant(
+        interval.startsAt,
+        `exclusions[${index}].startsAt`,
+      );
+      const endsAt = instant(interval.endsAt, `exclusions[${index}].endsAt`);
+      if (endsAt <= startsAt) {
+        throw new RangeError("Exclusion interval must have positive duration.");
+      }
+      return {
+        startsAt: Math.max(startsAt, windowStart),
+        endsAt: Math.min(endsAt, windowEnd),
+      };
+    })
+    .filter((interval) => interval.startsAt < interval.endsAt)
+    .sort((left, right) => left.startsAt - right.startsAt)
+    .reduce<Array<{ startsAt: number; endsAt: number }>>((merged, interval) => {
+      const previous = merged.at(-1);
+      if (previous && interval.startsAt <= previous.endsAt) {
+        previous.endsAt = Math.max(previous.endsAt, interval.endsAt);
+      } else {
+        merged.push({ ...interval });
+      }
+      return merged;
+    }, []);
+
+  const splitSlots = slots.flatMap((slot) => {
+    const slotStart = slot.startsAt.getTime();
+    const slotEnd = slot.endsAt.getTime();
+    const boundaries = new Set([slotStart, slotEnd]);
+    for (const interval of union) {
+      if (interval.startsAt > slotStart && interval.startsAt < slotEnd) {
+        boundaries.add(interval.startsAt);
+      }
+      if (interval.endsAt > slotStart && interval.endsAt < slotEnd) {
+        boundaries.add(interval.endsAt);
+      }
+    }
+
+    const ordered = [...boundaries].sort((left, right) => left - right);
+    return ordered.slice(0, -1).map((startsAt, index): ExpectedSlot => {
+      const endsAt = ordered[index + 1]!;
+      const excluded = union.some(
+        (interval) =>
+          interval.startsAt <= startsAt && interval.endsAt >= endsAt,
+      );
+      return {
+        ...slot,
+        startsAt: new Date(startsAt),
+        endsAt: new Date(endsAt),
+        excluded: slot.excluded === true || excluded,
+      };
+    });
+  });
+
+  return classifySlotDurations(window, splitSlots);
 }
 
 export function calculateObservedAvailability(

@@ -4,6 +4,7 @@ import {
   calculateObservedAvailability,
   classifyExpectedSlot,
   classifySlotDurations,
+  classifySlotDurationsWithExclusions,
 } from "../dist/metrics/slot-duration.js";
 
 const at = (minute) => new Date(Date.UTC(2026, 0, 1, 0, minute));
@@ -109,4 +110,42 @@ test("availability uses failures while coverage reveals unknown duration", () =>
 
   assert.equal(metrics.availabilityPercent, 0);
   assert.equal(metrics.coveragePercent, 50);
+});
+
+test("overlapping pause and maintenance intervals are unioned at exact boundaries", () => {
+  const result = classifySlotDurationsWithExclusions(
+    { startsAt: at(0), endsAt: at(10) },
+    [{ startsAt: at(0), endsAt: at(10), outcome: "SUCCESS" }],
+    [
+      { startsAt: at(2), endsAt: at(6) },
+      { startsAt: at(4), endsAt: at(8) },
+    ],
+  );
+
+  assert.equal(result.healthyMs, 4 * 60_000);
+  assert.equal(result.excludedMs, 6 * 60_000);
+  assert.equal(result.eligibleMs, 4 * 60_000);
+  assert.deepEqual(
+    result.slots.map((slot) => [
+      slot.startsAt.toISOString(),
+      slot.endsAt.toISOString(),
+      slot.category,
+    ]),
+    [
+      [at(0).toISOString(), at(2).toISOString(), "HEALTHY"],
+      [at(2).toISOString(), at(8).toISOString(), "EXCLUDED"],
+      [at(8).toISOString(), at(10).toISOString(), "HEALTHY"],
+    ],
+  );
+});
+
+test("exclusions are clipped to the requested reporting window", () => {
+  const result = classifySlotDurationsWithExclusions(
+    { startsAt: at(2), endsAt: at(6) },
+    [{ startsAt: at(2), endsAt: at(6), outcome: "SUCCESS" }],
+    [{ startsAt: at(0), endsAt: at(3) }],
+  );
+
+  assert.equal(result.excludedMs, 60_000);
+  assert.equal(result.healthyMs, 3 * 60_000);
 });
