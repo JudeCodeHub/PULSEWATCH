@@ -42,6 +42,9 @@ export async function claimNextDelivery(
     WITH candidate AS (
       SELECT delivery.id
       FROM notification_deliveries AS delivery
+      INNER JOIN notification_events AS event
+        ON event.workspace_id = delivery.workspace_id
+        AND event.id = delivery.event_id
       WHERE delivery.status IN ('PENDING', 'RETRYING')
         AND delivery.attempt_count < ${MAX_DELIVERY_ATTEMPTS}
         AND delivery.created_at > ${lifetimeBoundary}
@@ -49,6 +52,18 @@ export async function claimNextDelivery(
         AND (
           delivery.claim_expires_at IS NULL
           OR delivery.claim_expires_at <= ${now}
+        )
+        AND NOT EXISTS (
+          SELECT 1
+          FROM notification_deliveries AS earlier_delivery
+          INNER JOIN notification_events AS earlier_event
+            ON earlier_event.workspace_id = earlier_delivery.workspace_id
+            AND earlier_event.id = earlier_delivery.event_id
+          WHERE earlier_delivery.workspace_id = delivery.workspace_id
+            AND earlier_delivery.destination_id = delivery.destination_id
+            AND earlier_event.incident_id = event.incident_id
+            AND earlier_event.transition_sequence < event.transition_sequence
+            AND earlier_delivery.status IN ('PENDING', 'RETRYING')
         )
       ORDER BY delivery.next_attempt_at ASC, delivery.created_at ASC, delivery.id ASC
       FOR UPDATE SKIP LOCKED
