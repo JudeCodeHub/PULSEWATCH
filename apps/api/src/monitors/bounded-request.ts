@@ -58,6 +58,7 @@ export interface BoundedResponse {
   statusCode: number;
   bodyBytes: number;
   bodyTruncated: boolean;
+  retryAfter: string | null;
 }
 
 export interface BoundedRequestDependencies {
@@ -141,6 +142,9 @@ export async function requestBounded(
         const responseBody = await consumeBoundedBody(response);
         return {
           statusCode: response.statusCode ?? 0,
+          retryAfter: Array.isArray(response.headers?.["retry-after"])
+            ? (response.headers["retry-after"][0] ?? null)
+            : (response.headers?.["retry-after"] ?? null),
           ...responseBody,
         };
       })(),
