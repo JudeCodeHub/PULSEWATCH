@@ -43,6 +43,7 @@ export function createSignedWebhookRequest(input: {
   signingSecret: string;
   timestamp?: Date;
   coalescedPayload?: Prisma.JsonValue | null;
+  signingKeyVersion?: number;
 }): SignedWebhookRequest {
   const payload = notificationPayload(input.payload);
   const resolved = input.coalescedPayload
@@ -59,6 +60,7 @@ export function createSignedWebhookRequest(input: {
   const body = {
     schemaVersion: WEBHOOK_SCHEMA_VERSION,
     eventId: input.eventId,
+    signingKeyVersion: input.signingKeyVersion ?? 1,
     eventType,
     occurredAt: new Date(payload.occurredAt).toISOString(),
     ...(resolved
@@ -97,6 +99,7 @@ export function createSignedWebhookRequest(input: {
       "user-agent": "PulseWatch-Webhook/1.0",
       "x-pulsewatch-event-id": input.eventId,
       "x-pulsewatch-schema-version": String(WEBHOOK_SCHEMA_VERSION),
+      "x-pulsewatch-signing-key-version": String(input.signingKeyVersion ?? 1),
       "x-pulsewatch-timestamp": timestamp,
       "x-pulsewatch-signature": `v1=${signature}`,
     }),

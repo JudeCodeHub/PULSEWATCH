@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decryptMonitorHeaders } from "../dist/monitors/monitor-secret.js";
+import {
+  decryptMonitorHeaders,
+  encryptMonitorHeaders,
+} from "../dist/monitors/monitor-secret.js";
 import {
   canonicalizeWebhookUrl,
   WebhookDestinationService,
@@ -54,7 +57,63 @@ test("webhook creation stores an encrypted URL and generated signing secret", as
   assert.equal(JSON.stringify(write).includes("private"), false);
   assert.equal(result.urlMasked.includes("private"), false);
   assert.equal(result.hasSigningSecret, true);
-  assert.equal("signingSecret" in result, false);
+  assert.equal(result.signingSecret, config.signingSecret);
+  assert.equal(result.signingKeyVersion, 1);
+});
+
+test("signing-secret rotation is serialized, encrypted, and disclosed once", async () => {
+  const destinationId = "33333333-3333-4333-8333-333333333333";
+  const context = `alert-destination:${workspaceId}:${destinationId}`;
+  const current = encryptMonitorHeaders(
+    {
+      url: "https://hooks.example.com/events",
+      signingSecret: Buffer.alloc(32, 1).toString("base64url"),
+    },
+    context,
+  );
+  let update;
+  let audit;
+  const transaction = {
+    $executeRaw: async () => undefined,
+    alertDestination: {
+      findFirst: async () => ({
+        id: destinationId,
+        encryptedConfig: current.ciphertext,
+        keyVersion: current.keyVersion,
+        version: 4,
+      }),
+      update: async (input) => {
+        update = input;
+        return { version: 5 };
+      },
+    },
+    auditLog: {
+      create: async (input) => void (audit = input.data),
+    },
+  };
+  const service = new WebhookDestinationService({
+    db: { $transaction: async (work) => work(transaction) },
+  });
+  const result = await service.rotateSigningSecret(
+    workspaceId,
+    destinationId,
+    "actor-id",
+    "request-id",
+    new Date("2026-01-01T00:00:00.000Z"),
+  );
+  const rotated = decryptMonitorHeaders(
+    update.data.encryptedConfig,
+    update.data.keyVersion,
+    context,
+  );
+  assert.equal(rotated.url, "https://hooks.example.com/events");
+  assert.equal(rotated.signingSecret, result.signingSecret);
+  assert.notEqual(
+    rotated.signingSecret,
+    Buffer.alloc(32, 1).toString("base64url"),
+  );
+  assert.equal(result.signingKeyVersion, 5);
+  assert.equal(audit.action, "alert_destination.signing_secret_rotated");
 });
 
 test("webhook URLs require safe HTTPS destinations", () => {

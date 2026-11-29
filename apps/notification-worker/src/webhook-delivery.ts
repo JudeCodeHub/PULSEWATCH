@@ -39,6 +39,7 @@ export async function processClaimedWebhookDelivery(
           deletedAt: true,
           encryptedConfig: true,
           keyVersion: true,
+          version: true,
         },
       },
     },
@@ -74,6 +75,7 @@ export async function processClaimedWebhookDelivery(
     payload: delivery.event.payload,
     signingSecret: config.signingSecret ?? "",
     timestamp: startedAt,
+    signingKeyVersion: delivery.destination.version,
     ...(delivery.coalescedEvent
       ? { coalescedPayload: delivery.coalescedEvent.payload }
       : {}),

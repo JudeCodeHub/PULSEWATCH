@@ -111,7 +111,71 @@ export class WebhookDestinationService {
       ...destination,
       urlMasked: maskWebhookUrl(url),
       hasSigningSecret: true,
+      signingSecret,
+      signingKeyVersion: destination.version,
     };
+  }
+
+  async rotateSigningSecret(
+    workspaceId: string,
+    destinationId: string,
+    actorId: string,
+    requestId: string,
+    now = new Date(),
+  ) {
+    return this.database.db.$transaction(async (transaction) => {
+      await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`webhook-secret:${destinationId}`}, 0))`;
+      const destination = await transaction.alertDestination.findFirst({
+        where: {
+          id: destinationId,
+          workspaceId,
+          type: "WEBHOOK",
+          deletedAt: null,
+        },
+        select: {
+          id: true,
+          encryptedConfig: true,
+          keyVersion: true,
+          version: true,
+        },
+      });
+      if (!destination) throw new NotFoundException("Destination not found.");
+      const context = `alert-destination:${workspaceId}:${destinationId}`;
+      const current = decryptMonitorHeaders(
+        destination.encryptedConfig,
+        destination.keyVersion,
+        context,
+      );
+      const signingSecret = randomBytes(32).toString("base64url");
+      const encrypted = encryptMonitorHeaders(
+        { url: current.url ?? "", signingSecret },
+        context,
+      );
+      const updated = await transaction.alertDestination.update({
+        where: { id: destinationId },
+        data: {
+          encryptedConfig: new Uint8Array(encrypted.ciphertext),
+          keyVersion: encrypted.keyVersion,
+          version: { increment: 1 },
+        },
+        select: { version: true },
+      });
+      await appendAuditEvent(transaction, {
+        workspaceId,
+        actorId,
+        action: "alert_destination.signing_secret_rotated",
+        resourceType: "alert_destination",
+        resourceId: destinationId,
+        changedFields: ["signingSecret", "version"],
+        requestId,
+      });
+      return {
+        destinationId,
+        signingSecret,
+        signingKeyVersion: updated.version,
+        rotatedAt: now,
+      };
+    });
   }
 
   async get(workspaceId: string, destinationId: string) {

@@ -53,6 +53,7 @@ test("claimed webhook deliveries use the safe connector and complete ownership",
           deletedAt: null,
           encryptedConfig: encrypted.ciphertext,
           keyVersion: encrypted.keyVersion,
+          version: 7,
         },
       }),
     },
@@ -84,6 +85,7 @@ test("claimed webhook deliveries use the safe connector and complete ownership",
   );
   assert.equal(outbound.url, "https://hooks.example.com/events");
   assert.equal(outbound.headers["x-pulsewatch-event-id"], claim.eventId);
+  assert.equal(outbound.headers["x-pulsewatch-signing-key-version"], "7");
   assert.equal(completion.where.claimToken, claim.claimToken);
   assert.equal(completion.data.status, "SUCCEEDED");
   assert.equal(attempt.data.safeResponseCode, "HTTP_204");
