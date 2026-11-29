@@ -6,10 +6,15 @@ import {
   buildAvailabilityResponse,
   calculateObservedAvailability,
 } from "./slot-duration.js";
-import type { CheckHistoryQueryDto, MetricsWindow } from "./metrics.dto.js";
+import type {
+  CheckHistoryQueryDto,
+  HistoricalMetricsQueryDto,
+  MetricsWindow,
+} from "./metrics.dto.js";
 import {
   decodeCheckHistoryCursor,
   encodeCheckHistoryCursor,
+  resolveHistoricalRange,
   resolveMetricsWindow,
 } from "./metrics-window.js";
 
@@ -125,6 +130,71 @@ export class MetricsService {
               id: last.id,
             })
           : null,
+    };
+  }
+
+  async historical(
+    workspaceId: string,
+    monitorId: string,
+    query: HistoricalMetricsQueryDto,
+    now = new Date(),
+  ) {
+    await this.requireMonitor(workspaceId, monitorId);
+    const range = resolveHistoricalRange(query.from, query.to, now);
+    const rows = await this.database.db.hourlyRollup.findMany({
+      where: {
+        workspaceId,
+        monitorId,
+        bucketStart: { gte: range.startsAt, lt: range.endsAt },
+      },
+      orderBy: { bucketStart: "asc" },
+      select: {
+        bucketStart: true,
+        healthyMs: true,
+        failedMs: true,
+        unknownMs: true,
+        excludedMs: true,
+        latencySumMs: true,
+        latencyCount: true,
+        maxLatencyMs: true,
+        failureCount: true,
+      },
+    });
+
+    return {
+      startsAt: range.startsAt,
+      endsAt: range.endsAt,
+      bucket: query.bucket,
+      expectedBucketCount: range.bucketCount,
+      points: rows.map((row) => {
+        const eligibleMs = row.healthyMs + row.failedMs + row.unknownMs;
+        const latencySumMs = Number(row.latencySumMs);
+        return {
+          bucketStart: row.bucketStart,
+          ...buildAvailabilityResponse(
+            calculateObservedAvailability({
+              healthyMs: row.healthyMs,
+              failedMs: row.failedMs,
+              unknownMs: row.unknownMs,
+              eligibleMs,
+            }),
+          ),
+          durations: {
+            healthyMs: row.healthyMs,
+            failedMs: row.failedMs,
+            unknownMs: row.unknownMs,
+            excludedMs: row.excludedMs,
+            eligibleMs,
+          },
+          latency: {
+            meanMs:
+              row.latencyCount === 0 ? null : latencySumMs / row.latencyCount,
+            maxMs: row.maxLatencyMs,
+            sampleCount: row.latencyCount,
+            failureCount: row.failureCount,
+          },
+        };
+      }),
     };
   }
 

@@ -3,6 +3,8 @@ import test from "node:test";
 import {
   decodeCheckHistoryCursor,
   encodeCheckHistoryCursor,
+  MAX_HISTORICAL_BUCKETS,
+  resolveHistoricalRange,
   resolveMetricsWindow,
 } from "../dist/metrics/metrics-window.js";
 
@@ -32,4 +34,30 @@ test("check-history cursors preserve timestamp and stable tie-breaker", () => {
     cursor,
   );
   assert.throws(() => decodeCheckHistoryCursor("invalid"));
+});
+
+test("historical ranges enforce completed hourly buckets and retention bounds", () => {
+  const now = new Date("2026-07-01T12:30:00.000Z");
+  const range = resolveHistoricalRange(
+    "2026-06-01T12:00:00.000Z",
+    "2026-07-01T12:00:00.000Z",
+    now,
+  );
+  assert.equal(range.bucketCount, 30 * 24);
+  assert.equal(MAX_HISTORICAL_BUCKETS, 180 * 24);
+
+  assert.throws(() =>
+    resolveHistoricalRange(
+      "2025-12-01T00:00:00.000Z",
+      "2026-07-01T12:00:00.000Z",
+      now,
+    ),
+  );
+  assert.throws(() =>
+    resolveHistoricalRange(
+      "2026-07-01T11:00:00.000Z",
+      "2026-07-01T13:00:00.000Z",
+      now,
+    ),
+  );
 });

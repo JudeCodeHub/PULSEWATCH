@@ -16,7 +16,11 @@ import {
 } from "../workspaces/workspace-permission.guard.js";
 // Runtime imports are required for Nest metadata and injection.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
-import { CheckHistoryQueryDto, MetricsQueryDto } from "./metrics.dto.js";
+import {
+  CheckHistoryQueryDto,
+  HistoricalMetricsQueryDto,
+  MetricsQueryDto,
+} from "./metrics.dto.js";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { MetricsService } from "./metrics.service.js";
 
@@ -35,6 +39,16 @@ export class MetricsController {
     @Query() query: MetricsQueryDto,
   ) {
     return this.metrics.summary(workspaceId, monitorId, query.window);
+  }
+
+  @Get("metrics/history")
+  @ApiOperation({ summary: "Read bounded hourly historical monitor metrics" })
+  historical(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("monitorId", new ParseUUIDPipe()) monitorId: string,
+    @Query() query: HistoricalMetricsQueryDto,
+  ) {
+    return this.metrics.historical(workspaceId, monitorId, query);
   }
 
   @Get("checks")
