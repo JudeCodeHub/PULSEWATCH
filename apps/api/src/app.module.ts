@@ -7,6 +7,7 @@ import { MonitorModule } from "./monitors/monitor.module.js";
 import { IncidentModule } from "./incidents/incident.module.js";
 import { MaintenanceModule } from "./maintenance/maintenance.module.js";
 import { AlertDestinationModule } from "./alerts/alert-destination.module.js";
+import { MetricsModule } from "./metrics/metrics.module.js";
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { AlertDestinationModule } from "./alerts/alert-destination.module.js";
     IncidentModule,
     MaintenanceModule,
     AlertDestinationModule,
+    MetricsModule,
   ],
   controllers: [AppController, ExamplesController],
 })
