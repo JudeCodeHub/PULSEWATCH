@@ -30,6 +30,7 @@ export async function processClaimedWebhookDelivery(
     },
     select: {
       event: { select: { id: true, payload: true } },
+      coalescedEvent: { select: { payload: true } },
       destination: {
         select: {
           id: true,
@@ -73,6 +74,9 @@ export async function processClaimedWebhookDelivery(
     payload: delivery.event.payload,
     signingSecret: config.signingSecret ?? "",
     timestamp: startedAt,
+    ...(delivery.coalescedEvent
+      ? { coalescedPayload: delivery.coalescedEvent.payload }
+      : {}),
   });
   const response = await send({
     url: config.url ?? "",

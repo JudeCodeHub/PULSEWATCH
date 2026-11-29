@@ -441,18 +441,19 @@ model AlertSubscription {
 }
 
 model NotificationEvent {
-  id                 String                 @id @default(uuid()) @db.Uuid
-  workspaceId        String                 @map("workspace_id") @db.Uuid
-  incidentId         String                 @map("incident_id") @db.Uuid
-  transitionSequence Int                    @map("transition_sequence")
-  type               NotificationEventType
-  payload            Json                   @db.JsonB
-  payloadVersion     Int                    @map("payload_version")
-  occurredAt         DateTime               @map("occurred_at") @db.Timestamptz(6)
-  createdAt          DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
-  workspace          Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  incident           Incident               @relation(fields: [workspaceId, incidentId], references: [workspaceId, id], onDelete: Cascade)
-  deliveries         NotificationDelivery[]
+  id                  String                 @id @default(uuid()) @db.Uuid
+  workspaceId         String                 @map("workspace_id") @db.Uuid
+  incidentId          String                 @map("incident_id") @db.Uuid
+  transitionSequence  Int                    @map("transition_sequence")
+  type                NotificationEventType
+  payload             Json                   @db.JsonB
+  payloadVersion      Int                    @map("payload_version")
+  occurredAt          DateTime               @map("occurred_at") @db.Timestamptz(6)
+  createdAt           DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace           Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  incident            Incident               @relation(fields: [workspaceId, incidentId], references: [workspaceId, id], onDelete: Cascade)
+  deliveries          NotificationDelivery[] @relation("PrimaryNotificationEvent")
+  coalescedDeliveries NotificationDelivery[] @relation("CoalescedNotificationEvent")
 
   @@unique([incidentId, transitionSequence], map: "notification_events_incident_sequence_key")
   @@unique([workspaceId, id], map: "notification_events_workspace_id_id_key")
@@ -461,27 +462,30 @@ model NotificationEvent {
 }
 
 model NotificationDelivery {
-  id             String                     @id @default(uuid()) @db.Uuid
-  workspaceId    String                     @map("workspace_id") @db.Uuid
-  eventId        String                     @map("event_id") @db.Uuid
-  destinationId  String                     @map("destination_id") @db.Uuid
-  status         NotificationDeliveryStatus @default(PENDING)
-  nextAttemptAt  DateTime                   @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
-  attemptCount   Int                        @default(0) @map("attempt_count")
-  terminalReason String?                    @map("terminal_reason") @db.VarChar(64)
-  claimToken     String?                    @unique(map: "notification_deliveries_claim_token_key") @map("claim_token") @db.Uuid
-  claimedAt      DateTime?                  @map("claimed_at") @db.Timestamptz(6)
-  claimExpiresAt DateTime?                  @map("claim_expires_at") @db.Timestamptz(6)
-  createdAt      DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(6)
-  workspace      Workspace                  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  event          NotificationEvent          @relation(fields: [workspaceId, eventId], references: [workspaceId, id], onDelete: Cascade)
-  destination    AlertDestination           @relation(fields: [workspaceId, destinationId], references: [workspaceId, id], onDelete: Restrict)
-  attempts       DeliveryAttempt[]
+  id               String                     @id @default(uuid()) @db.Uuid
+  workspaceId      String                     @map("workspace_id") @db.Uuid
+  eventId          String                     @map("event_id") @db.Uuid
+  destinationId    String                     @map("destination_id") @db.Uuid
+  coalescedEventId String?                    @map("coalesced_event_id") @db.Uuid
+  status           NotificationDeliveryStatus @default(PENDING)
+  nextAttemptAt    DateTime                   @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  attemptCount     Int                        @default(0) @map("attempt_count")
+  terminalReason   String?                    @map("terminal_reason") @db.VarChar(64)
+  claimToken       String?                    @unique(map: "notification_deliveries_claim_token_key") @map("claim_token") @db.Uuid
+  claimedAt        DateTime?                  @map("claimed_at") @db.Timestamptz(6)
+  claimExpiresAt   DateTime?                  @map("claim_expires_at") @db.Timestamptz(6)
+  createdAt        DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace        Workspace                  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  event            NotificationEvent          @relation("PrimaryNotificationEvent", fields: [workspaceId, eventId], references: [workspaceId, id], onDelete: Cascade)
+  coalescedEvent   NotificationEvent?         @relation("CoalescedNotificationEvent", fields: [workspaceId, coalescedEventId], references: [workspaceId, id], onDelete: Restrict)
+  destination      AlertDestination           @relation(fields: [workspaceId, destinationId], references: [workspaceId, id], onDelete: Restrict)
+  attempts         DeliveryAttempt[]
 
   @@unique([eventId, destinationId], map: "notification_deliveries_event_destination_key")
   @@index([status, nextAttemptAt, claimExpiresAt], map: "notification_deliveries_status_retry_idx")
   @@index([workspaceId, destinationId, status, eventId], map: "notification_deliveries_destination_order_idx")
+  @@index([workspaceId, coalescedEventId], map: "notification_deliveries_coalesced_event_idx")
   @@map("notification_deliveries")
 }
 
