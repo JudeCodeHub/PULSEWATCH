@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseClient } from "@pulsewatch/database";
 
 export const DELIVERY_CLAIM_TTL_MS = 60_000;
+export const MAX_DELIVERY_ATTEMPTS = 4;
+export const DELIVERY_LIFETIME_MS = 15 * 60_000;
 
 export interface ClaimedDelivery {
   id: string;
@@ -9,6 +11,7 @@ export interface ClaimedDelivery {
   eventId: string;
   destinationId: string;
   attemptCount: number;
+  createdAt: Date;
   claimToken: string;
   claimedAt: Date;
   claimExpiresAt: Date;
@@ -20,11 +23,28 @@ export async function claimNextDelivery(
   claimToken = randomUUID(),
 ): Promise<ClaimedDelivery | null> {
   const claimExpiresAt = new Date(now.getTime() + DELIVERY_CLAIM_TTL_MS);
+  const lifetimeBoundary = new Date(now.getTime() - DELIVERY_LIFETIME_MS);
+  await database.notificationDelivery.updateMany({
+    where: {
+      status: { in: ["PENDING", "RETRYING"] },
+      attemptCount: { gte: MAX_DELIVERY_ATTEMPTS },
+    },
+    data: { status: "FAILED", terminalReason: "ATTEMPT_LIMIT_REACHED" },
+  });
+  await database.notificationDelivery.updateMany({
+    where: {
+      status: { in: ["PENDING", "RETRYING"] },
+      createdAt: { lte: lifetimeBoundary },
+    },
+    data: { status: "FAILED", terminalReason: "DELIVERY_LIFETIME_EXCEEDED" },
+  });
   const claimed = await database.$queryRaw<ClaimedDelivery[]>`
     WITH candidate AS (
       SELECT delivery.id
       FROM notification_deliveries AS delivery
       WHERE delivery.status IN ('PENDING', 'RETRYING')
+        AND delivery.attempt_count < ${MAX_DELIVERY_ATTEMPTS}
+        AND delivery.created_at > ${lifetimeBoundary}
         AND delivery.next_attempt_at <= ${now}
         AND (
           delivery.claim_expires_at IS NULL
@@ -47,6 +67,7 @@ export async function claimNextDelivery(
       delivery.event_id AS "eventId",
       delivery.destination_id AS "destinationId",
       delivery.attempt_count AS "attemptCount",
+      delivery.created_at AS "createdAt",
       delivery.claim_token AS "claimToken",
       delivery.claimed_at AS "claimedAt",
       delivery.claim_expires_at AS "claimExpiresAt"

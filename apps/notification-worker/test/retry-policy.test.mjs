@@ -14,6 +14,7 @@ const claim = {
   eventId: "33333333-3333-4333-8333-333333333333",
   destinationId: "44444444-4444-4444-8444-444444444444",
   attemptCount: 0,
+  createdAt: now,
   claimToken: "55555555-5555-4555-8555-555555555555",
   claimedAt: now,
   claimExpiresAt: new Date(now.getTime() + 60_000),
@@ -66,13 +67,20 @@ test("non-timeout 4xx responses terminate without another schedule", () => {
 
 test("failure scheduling is claim-owned and clears the lease", async () => {
   let mutation;
+  let attempt;
   const database = {
-    notificationDelivery: {
-      updateMany: async (input) => {
-        mutation = input;
-        return { count: 1 };
-      },
-    },
+    $transaction: async (work) =>
+      work({
+        notificationDelivery: {
+          updateMany: async (input) => {
+            mutation = input;
+            return { count: 1 };
+          },
+        },
+        deliveryAttempt: {
+          create: async (input) => void (attempt = input),
+        },
+      }),
   };
   assert.equal(
     await handleDeliveryFailure(
@@ -91,4 +99,65 @@ test("failure scheduling is claim-owned and clears the lease", async () => {
   assert.deepEqual(mutation.data.attemptCount, { increment: 1 });
   assert.equal(mutation.data.nextAttemptAt.getTime() - now.getTime(), 5_000);
   assert.equal(mutation.data.claimToken, null);
+  assert.equal(attempt.data.outcome, "RETRYABLE_FAILURE");
+  assert.equal(attempt.data.safeResponseCode, "HTTP_500");
+});
+
+test("the fourth attempt terminates and persists a safe provider reference", async () => {
+  let mutation;
+  let attempt;
+  const database = {
+    $transaction: async (work) =>
+      work({
+        notificationDelivery: {
+          updateMany: async (input) => {
+            mutation = input;
+            return { count: 1 };
+          },
+        },
+        deliveryAttempt: {
+          create: async (input) => void (attempt = input),
+        },
+      }),
+  };
+  const providerError = Object.assign(new Error("provider unavailable"), {
+    providerReference: "sandbox-reference",
+  });
+  await handleDeliveryFailure(
+    database,
+    { ...claim, attemptCount: 3 },
+    providerError,
+    { now: new Date(now.getTime() + 2_000), random: () => 0.5 },
+  );
+  assert.equal(mutation.data.status, "FAILED");
+  assert.equal(mutation.data.terminalReason, "ATTEMPT_LIMIT_REACHED");
+  assert.equal(attempt.data.outcome, "PERMANENT_FAILURE");
+  assert.equal(attempt.data.providerReference, "sandbox-reference");
+});
+
+test("retries cannot extend beyond the fifteen-minute delivery lifetime", async () => {
+  let mutation;
+  const database = {
+    $transaction: async (work) =>
+      work({
+        notificationDelivery: {
+          updateMany: async (input) => {
+            mutation = input;
+            return { count: 1 };
+          },
+        },
+        deliveryAttempt: { create: async () => ({ id: "attempt-id" }) },
+      }),
+  };
+  await handleDeliveryFailure(
+    database,
+    claim,
+    new WebhookHttpError(429, "900"),
+    {
+      now: new Date(now.getTime() + 14 * 60_000),
+      random: () => 0.5,
+    },
+  );
+  assert.equal(mutation.data.status, "FAILED");
+  assert.equal(mutation.data.terminalReason, "DELIVERY_LIFETIME_EXCEEDED");
 });

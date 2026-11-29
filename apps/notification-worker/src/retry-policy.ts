@@ -1,5 +1,9 @@
 import type { DatabaseClient } from "@pulsewatch/database";
-import type { ClaimedDelivery } from "./delivery-claim.js";
+import {
+  DELIVERY_LIFETIME_MS,
+  MAX_DELIVERY_ATTEMPTS,
+  type ClaimedDelivery,
+} from "./delivery-claim.js";
 import { WebhookHttpError } from "./webhook-delivery.js";
 
 export const RETRY_BACKOFF_MS = [5_000, 30_000, 120_000, 300_000] as const;
@@ -76,23 +80,62 @@ export async function handleDeliveryFailure(
   error: unknown,
   options: { now?: Date; random?: () => number } = {},
 ): Promise<boolean> {
+  const now = options.now ?? new Date();
   const decision = classifyDeliveryFailure(
     error,
     claim.attemptCount,
-    options.now,
+    now,
     options.random,
   );
-  const updated = await database.notificationDelivery.updateMany({
-    where: { id: claim.id, claimToken: claim.claimToken },
-    data: {
-      status: decision.retryable ? "RETRYING" : "FAILED",
-      attemptCount: { increment: 1 },
-      ...(decision.retryAt ? { nextAttemptAt: decision.retryAt } : {}),
-      terminalReason: decision.retryable ? null : decision.safeReason,
-      claimToken: null,
-      claimedAt: null,
-      claimExpiresAt: null,
-    },
+  const nextAttemptCount = claim.attemptCount + 1;
+  const lifetimeEndsAt = new Date(
+    (claim.createdAt ?? claim.claimedAt).getTime() + DELIVERY_LIFETIME_MS,
+  );
+  const attemptLimitReached = nextAttemptCount >= MAX_DELIVERY_ATTEMPTS;
+  const lifetimeExceeded =
+    now >= lifetimeEndsAt ||
+    (decision.retryAt !== null && decision.retryAt >= lifetimeEndsAt);
+  const retryable =
+    decision.retryable && !attemptLimitReached && !lifetimeExceeded;
+  const terminalReason = attemptLimitReached
+    ? "ATTEMPT_LIMIT_REACHED"
+    : lifetimeExceeded
+      ? "DELIVERY_LIFETIME_EXCEEDED"
+      : retryable
+        ? null
+        : decision.safeReason;
+  const providerReference =
+    typeof (error as { providerReference?: unknown } | undefined)
+      ?.providerReference === "string"
+      ? (error as { providerReference: string }).providerReference.slice(0, 255)
+      : null;
+
+  return database.$transaction(async (transaction) => {
+    const updated = await transaction.notificationDelivery.updateMany({
+      where: { id: claim.id, claimToken: claim.claimToken },
+      data: {
+        status: retryable ? "RETRYING" : "FAILED",
+        attemptCount: { increment: 1 },
+        ...(retryable && decision.retryAt
+          ? { nextAttemptAt: decision.retryAt }
+          : {}),
+        terminalReason,
+        claimToken: null,
+        claimedAt: null,
+        claimExpiresAt: null,
+      },
+    });
+    if (updated.count !== 1) return false;
+    await transaction.deliveryAttempt.create({
+      data: {
+        deliveryId: claim.id,
+        outcome: retryable ? "RETRYABLE_FAILURE" : "PERMANENT_FAILURE",
+        attemptedAt: now,
+        durationMs: Math.max(0, now.getTime() - claim.claimedAt.getTime()),
+        safeResponseCode: decision.safeReason,
+        providerReference,
+      },
+    });
+    return true;
   });
-  return updated.count === 1;
 }

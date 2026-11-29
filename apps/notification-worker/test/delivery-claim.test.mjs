@@ -12,6 +12,7 @@ test("delivery claims use skip-locked leases and return persisted ownership", as
   let sql;
   let values;
   const database = {
+    notificationDelivery: { updateMany: async () => ({ count: 0 }) },
     $queryRaw: async (strings, ...parameters) => {
       sql = strings.join("?");
       values = parameters;
@@ -22,6 +23,7 @@ test("delivery claims use skip-locked leases and return persisted ownership", as
           eventId: "33333333-3333-4333-8333-333333333333",
           destinationId: "44444444-4444-4444-8444-444444444444",
           attemptCount: 0,
+          createdAt: now,
           claimToken: "55555555-5555-4555-8555-555555555555",
           claimedAt: now,
           claimExpiresAt: new Date(now.getTime() + DELIVERY_CLAIM_TTL_MS),
@@ -36,7 +38,7 @@ test("delivery claims use skip-locked leases and return persisted ownership", as
   );
   assert.match(sql, /FOR UPDATE SKIP LOCKED/u);
   assert.match(sql, /claim_expires_at/u);
-  assert.equal(values[0], now);
+  assert.equal(values.includes(now), true);
   assert.equal(claim.claimToken, "55555555-5555-4555-8555-555555555555");
   assert.equal(
     claim.claimExpiresAt.getTime() - claim.claimedAt.getTime(),
@@ -47,6 +49,7 @@ test("delivery claims use skip-locked leases and return persisted ownership", as
 test("concurrent claimers cannot receive the same persisted delivery", async () => {
   let available = true;
   const database = {
+    notificationDelivery: { updateMany: async () => ({ count: 0 }) },
     $queryRaw: async (strings, ...values) => {
       if (!available) return [];
       available = false;
@@ -57,6 +60,7 @@ test("concurrent claimers cannot receive the same persisted delivery", async () 
           eventId: "event-id",
           destinationId: "destination-id",
           attemptCount: 0,
+          createdAt: now,
           claimToken: values[1],
           claimedAt: values[0],
           claimExpiresAt: values[2],
@@ -65,16 +69,8 @@ test("concurrent claimers cannot receive the same persisted delivery", async () 
     },
   };
   const [first, second] = await Promise.all([
-    claimNextDelivery(
-      database,
-      now,
-      "55555555-5555-4555-8555-555555555555",
-    ),
-    claimNextDelivery(
-      database,
-      now,
-      "66666666-6666-4666-8666-666666666666",
-    ),
+    claimNextDelivery(database, now, "55555555-5555-4555-8555-555555555555"),
+    claimNextDelivery(database, now, "66666666-6666-4666-8666-666666666666"),
   ]);
   assert.equal([first, second].filter(Boolean).length, 1);
 });
