@@ -163,6 +163,16 @@ export class MonitorService {
         },
       });
       await transaction.monitorState.create({ data: { monitorId } });
+      await transaction.monitorConfigurationInterval.create({
+        data: {
+          workspaceId,
+          monitorId,
+          generation: 1,
+          intervalSeconds: input.intervalSeconds,
+          paused: !input.enabled,
+          effectiveFrom: now,
+        },
+      });
       if (Object.keys(headers).length > 0) {
         const encrypted = encryptMonitorHeaders(
           headers,
@@ -364,7 +374,12 @@ export class MonitorService {
     return this.database.db.$transaction(async (transaction) => {
       const current = await transaction.monitor.findFirst({
         where: { id: monitorId, workspaceId, deletedAt: null },
-        select: { version: true, enabled: true },
+        select: {
+          version: true,
+          enabled: true,
+          intervalSeconds: true,
+          generation: true,
+        },
       });
       if (!current) {
         throw new NotFoundException({
@@ -427,6 +442,14 @@ export class MonitorService {
       });
       if (updated.count !== 1) throw versionConflict();
       if (executionChanged) {
+        await rollConfigurationInterval(transaction, {
+          workspaceId,
+          monitorId,
+          generation: current.generation + 1,
+          intervalSeconds: input.intervalSeconds ?? current.intervalSeconds,
+          paused: !effectiveEnabled,
+          effectiveAt: now,
+        });
         await transaction.monitorState.update({
           where: { monitorId },
           data: {
@@ -504,6 +527,22 @@ export class MonitorService {
     now = new Date(),
   ) {
     return this.database.db.$transaction(async (transaction) => {
+      const current = await transaction.monitor.findFirst({
+        where: { id: monitorId, workspaceId, deletedAt: null },
+        select: {
+          id: true,
+          version: true,
+          generation: true,
+          intervalSeconds: true,
+        },
+      });
+      if (!current) {
+        throw new NotFoundException({
+          code: "RESOURCE_NOT_FOUND",
+          message: "Resource not found.",
+        });
+      }
+      if (current.version !== expectedVersion) throw versionConflict();
       const updated = await transaction.monitor.updateMany({
         where: {
           id: monitorId,
@@ -531,6 +570,14 @@ export class MonitorService {
         }
         throw versionConflict();
       }
+      await rollConfigurationInterval(transaction, {
+        workspaceId,
+        monitorId,
+        generation: current.generation + 1,
+        intervalSeconds: current.intervalSeconds,
+        paused,
+        effectiveAt: now,
+      });
       await transaction.monitorState.update({
         where: { monitorId },
         data: {
@@ -610,6 +657,11 @@ export class MonitorService {
         throw versionConflict();
       }
 
+      await transaction.monitorConfigurationInterval.updateMany({
+        where: { workspaceId, monitorId, effectiveTo: null },
+        data: { effectiveTo: now },
+      });
+
       await transaction.monitorSecret.deleteMany({ where: { monitorId } });
       await transaction.monitorState.update({
         where: { monitorId },
@@ -634,6 +686,40 @@ export class MonitorService {
       });
     });
   }
+}
+
+async function rollConfigurationInterval(
+  transaction: Prisma.TransactionClient,
+  input: {
+    workspaceId: string;
+    monitorId: string;
+    generation: number;
+    intervalSeconds: number;
+    paused: boolean;
+    effectiveAt: Date;
+  },
+) {
+  const closed = await transaction.monitorConfigurationInterval.updateMany({
+    where: {
+      workspaceId: input.workspaceId,
+      monitorId: input.monitorId,
+      effectiveTo: null,
+    },
+    data: { effectiveTo: input.effectiveAt },
+  });
+  if (closed.count !== 1) {
+    throw new Error("MONITOR_CONFIGURATION_INTERVAL_MISSING");
+  }
+  await transaction.monitorConfigurationInterval.create({
+    data: {
+      workspaceId: input.workspaceId,
+      monitorId: input.monitorId,
+      generation: input.generation,
+      intervalSeconds: input.intervalSeconds,
+      paused: input.paused,
+      effectiveFrom: input.effectiveAt,
+    },
+  });
 }
 
 function versionConflict(): ConflictException {
