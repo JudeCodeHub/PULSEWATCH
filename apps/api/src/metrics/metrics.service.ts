@@ -17,6 +17,7 @@ import {
   resolveHistoricalRange,
   resolveMetricsWindow,
 } from "./metrics-window.js";
+import { calculateLatencyStatistics } from "./latency-statistics.js";
 
 @Injectable()
 export class MetricsService {
@@ -48,6 +49,24 @@ export class MetricsService {
       _max: { maxLatencyMs: true },
       _count: { _all: true },
     });
+    const rawResults = await this.database.db.checkResult.findMany({
+      where: {
+        workspaceId,
+        monitorId,
+        scheduledAt: { gte: range.startsAt, lt: range.endsAt },
+      },
+      select: { outcome: true, failureCategory: true, durationMs: true },
+    });
+    const rawLatency = calculateLatencyStatistics(
+      rawResults.map((result) => ({
+        outcome: result.outcome === "UNKNOWN" ? "SYSTEM_ERROR" : result.outcome,
+        durationMs: result.durationMs,
+        eligible:
+          result.outcome === "SUCCESS" ||
+          (result.outcome === "FAILURE" &&
+            result.failureCategory === "ENDPOINT"),
+      })),
+    );
     const healthyMs = aggregate._sum.healthyMs ?? 0;
     const failedMs = aggregate._sum.failedMs ?? 0;
     const unknownMs = aggregate._sum.unknownMs ?? 0;
@@ -72,8 +91,10 @@ export class MetricsService {
       latency: {
         meanMs: latencyCount === 0 ? null : latencySumMs / latencyCount,
         maxMs: aggregate._max.maxLatencyMs,
-        sampleCount: latencyCount,
-        failureCount: aggregate._sum.failureCount ?? 0,
+        p50Ms: rawLatency.p50Ms,
+        p95Ms: rawLatency.p95Ms,
+        sampleCount: rawLatency.sampleCount,
+        failureCount: rawLatency.failureCount,
       },
       bucketCount: aggregate._count._all,
     };
