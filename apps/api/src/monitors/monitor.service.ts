@@ -332,11 +332,26 @@ export class MonitorService {
         },
       },
     );
+    const latestObservation = await this.database.db.checkResult.findFirst({
+      where: { workspaceId, monitorId },
+      orderBy: [{ scheduledAt: "desc" }, { id: "desc" }],
+      select: {
+        scheduledAt: true,
+        completedAt: true,
+        outcome: true,
+        failureCategory: true,
+        statusCode: true,
+        durationMs: true,
+        region: true,
+        safeErrorCode: true,
+      },
+    });
     const { secret, ...monitor } = row;
     return {
       ...monitor,
       hasCustomHeaders: Boolean(secret),
       headerKeyVersion: secret?.keyVersion ?? null,
+      latestObservation,
       maintenance: { active: activeMaintenance },
     };
   }
