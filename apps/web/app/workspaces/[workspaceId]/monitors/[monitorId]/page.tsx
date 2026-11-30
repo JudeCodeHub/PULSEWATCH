@@ -1,6 +1,7 @@
 import { MonitorDetailSummary } from "../../../../../components/monitors/monitor-detail-summary";
 import { AvailabilityOverview } from "../../../../../components/monitors/availability-overview";
 import { MonitorObservations } from "../../../../../components/monitors/monitor-observations";
+import { MonitorLifecycleControls } from "../../../../../components/monitors/monitor-lifecycle-controls";
 
 export default async function MonitorDetailPage({
   params,
@@ -15,6 +16,10 @@ export default async function MonitorDetailPage({
       <MonitorDetailSummary workspaceId={workspaceId} monitorId={monitorId} />
       <AvailabilityOverview workspaceId={workspaceId} monitorId={monitorId} />
       <MonitorObservations workspaceId={workspaceId} monitorId={monitorId} />
+      <MonitorLifecycleControls
+        workspaceId={workspaceId}
+        monitorId={monitorId}
+      />
     </main>
   );
 }

@@ -25,6 +25,13 @@ export function monitorPageCacheKey(workspaceId: string, query: string) {
   return `workspace:${workspaceId}:monitors:${query}`;
 }
 
+export function invalidateMonitorPageCache(workspaceId: string) {
+  const prefix = `workspace:${workspaceId}:monitors:`;
+  for (const key of pageCache.keys()) {
+    if (key.startsWith(prefix)) pageCache.delete(key);
+  }
+}
+
 export function MonitorTable({ workspaceId }: { workspaceId: string }) {
   const [search, setSearch] = useState("");
   const [tags, setTags] = useState("");
