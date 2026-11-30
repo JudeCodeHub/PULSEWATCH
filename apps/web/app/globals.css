@@ -594,6 +594,15 @@ section p {
     flex-direction: column;
   }
 }
+.monitor-lifecycle {
+  display: grid;
+  gap: 0.75rem;
+}
+.monitor-lifecycle > div:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
 .observations-section {
   display: grid;
   gap: 1rem;
