@@ -23,7 +23,26 @@ function redisConnection(redisUrl: string) {
   };
 }
 
+const SHUTDOWN_TIMEOUT_MS = 10_000;
+
+function installShutdownWatchdog() {
+  let armed = false;
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.once(signal, () => {
+      if (armed) return;
+      armed = true;
+      setTimeout(() => {
+        console.error(
+          `Probe worker graceful shutdown exceeded ${SHUTDOWN_TIMEOUT_MS}ms; forcing exit.`,
+        );
+        process.exit(1);
+      }, SHUTDOWN_TIMEOUT_MS);
+    });
+  }
+}
+
 async function bootstrap() {
+  installShutdownWatchdog();
   try {
     loadEnvFile(new URL("../.env", import.meta.url));
   } catch (error: unknown) {
