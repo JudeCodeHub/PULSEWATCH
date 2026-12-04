@@ -35,6 +35,11 @@ const navigation: Array<{
     roles: ["OWNER", "ADMIN"],
   },
   { segment: "members", label: "Team" },
+  {
+    segment: "audit-log",
+    label: "Audit log",
+    roles: ["OWNER", "ADMIN"],
+  },
   { segment: "settings", label: "Settings", roles: ["OWNER", "ADMIN"] },
 ];
 
