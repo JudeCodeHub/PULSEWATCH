@@ -74,3 +74,61 @@ export function buildPublicStatusPageDto(
       })),
   };
 }
+
+export type PublicIncidentUpdateType =
+  | "OPENED"
+  | "ACKNOWLEDGED"
+  | "UPDATE"
+  | "RECOVERY_STARTED"
+  | "RESOLVED";
+
+export interface PublicIncidentUpdateSource {
+  type: PublicIncidentUpdateType;
+  text: string | null;
+  createdAt: Date;
+}
+
+export interface PublicIncidentSource {
+  id: string;
+  componentName: string;
+  startedAt: Date;
+  resolvedAt: Date | null;
+  updates: readonly PublicIncidentUpdateSource[];
+}
+
+export interface PublicIncidentUpdateDto {
+  type: PublicIncidentUpdateType;
+  text: string | null;
+  createdAt: string;
+}
+
+export interface PublicIncidentDto {
+  id: string;
+  title: string;
+  startedAt: string;
+  resolvedAt: string | null;
+  updates: PublicIncidentUpdateDto[];
+}
+
+/**
+ * The only boundary allowed to construct visitor-facing incident output.
+ * Only explicitly published (PUBLIC-visibility) updates ever reach this
+ * function; monitor identity, URLs, and private notes are never sourced.
+ */
+export function buildPublicIncidentDto(
+  source: PublicIncidentSource,
+): PublicIncidentDto {
+  return {
+    id: source.id,
+    title: `${source.componentName} disruption`,
+    startedAt: source.startedAt.toISOString(),
+    resolvedAt: source.resolvedAt?.toISOString() ?? null,
+    updates: [...source.updates]
+      .sort((left, right) => left.createdAt.getTime() - right.createdAt.getTime())
+      .map((update) => ({
+        type: update.type,
+        text: update.text,
+        createdAt: update.createdAt.toISOString(),
+      })),
+  };
+}

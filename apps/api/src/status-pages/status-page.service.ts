@@ -9,11 +9,23 @@ import { appendAuditEvent } from "../audit/audit-event.js";
 // Runtime import is required for Nest dependency injection.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { DatabaseService } from "../database/database.service.js";
+import {
+  buildPublicIncidentDto,
+  buildPublicStatusPageDto,
+  type PublicIncidentDto,
+  type PublicStatusComponentSource,
+  type PublicStatusPageDto,
+} from "./public-status.dto.js";
 import type {
   CreateStatusPageDto,
   ReplaceStatusComponentsDto,
   UpdateStatusPageDto,
 } from "./status-page.dto.js";
+import {
+  deriveComponentState,
+  deriveOverallState,
+  type MonitorHealth,
+} from "./status-derivation.js";
 
 const statusPageSelection = {
   id: true,
@@ -210,6 +222,268 @@ export class StatusPageService {
         where: { id: pageId },
         select: statusPageSelection,
       });
+    });
+  }
+
+  /**
+   * Shows exactly the public fields the live page would render, computed
+   * from current monitor/incident/maintenance state, without requiring the
+   * page to be published first.
+   */
+  async preview(
+    workspaceId: string,
+    pageId: string,
+  ): Promise<PublicStatusPageDto> {
+    const page = await this.database.db.statusPage.findFirst({
+      where: { id: pageId, workspaceId },
+      select: statusPageSelection,
+    });
+    if (!page) throw statusPageNotFound();
+
+    const now = new Date();
+    const components = await this.buildComponentSources(
+      workspaceId,
+      page.components,
+      now,
+    );
+    const overallState = deriveOverallState(
+      components.map((component) => component.state),
+    );
+    return buildPublicStatusPageDto({
+      slug: page.slug,
+      title: page.title,
+      description: page.description,
+      publishedAt: page.publishedAt ?? now,
+      state: overallState,
+      dataFreshness: now,
+      components,
+    });
+  }
+
+  async publish(
+    workspaceId: string,
+    pageId: string,
+    actorId: string,
+    expectedVersion: number,
+    requestId: string,
+  ) {
+    return this.database.db.$transaction(async (transaction) => {
+      const page = await transaction.statusPage.findFirst({
+        where: { id: pageId, workspaceId },
+        select: { id: true, publishedAt: true },
+      });
+      if (!page) throw statusPageNotFound();
+      const result = await transaction.statusPage.updateMany({
+        where: { id: pageId, workspaceId, version: expectedVersion },
+        data: {
+          publishedAt: page.publishedAt ?? new Date(),
+          version: { increment: 1 },
+        },
+      });
+      if (result.count !== 1) {
+        throw new ConflictException({
+          code: "STATUS_PAGE_VERSION_CONFLICT",
+          message: "The status page changed; reload it before editing.",
+        });
+      }
+      await appendAuditEvent(transaction, {
+        workspaceId,
+        actorId,
+        action: "status_page.published",
+        resourceType: "status_page",
+        resourceId: pageId,
+        changedFields: ["publishedAt"],
+        requestId,
+      });
+      return transaction.statusPage.findUniqueOrThrow({
+        where: { id: pageId },
+        select: statusPageSelection,
+      });
+    });
+  }
+
+  async unpublish(
+    workspaceId: string,
+    pageId: string,
+    actorId: string,
+    expectedVersion: number,
+    requestId: string,
+  ) {
+    return this.database.db.$transaction(async (transaction) => {
+      const page = await transaction.statusPage.findFirst({
+        where: { id: pageId, workspaceId },
+        select: { id: true },
+      });
+      if (!page) throw statusPageNotFound();
+      const result = await transaction.statusPage.updateMany({
+        where: { id: pageId, workspaceId, version: expectedVersion },
+        data: { publishedAt: null, version: { increment: 1 } },
+      });
+      if (result.count !== 1) {
+        throw new ConflictException({
+          code: "STATUS_PAGE_VERSION_CONFLICT",
+          message: "The status page changed; reload it before editing.",
+        });
+      }
+      await appendAuditEvent(transaction, {
+        workspaceId,
+        actorId,
+        action: "status_page.unpublished",
+        resourceType: "status_page",
+        resourceId: pageId,
+        changedFields: ["publishedAt"],
+        requestId,
+      });
+      return transaction.statusPage.findUniqueOrThrow({
+        where: { id: pageId },
+        select: statusPageSelection,
+      });
+    });
+  }
+
+  /**
+   * Unauthenticated visitor read. Only a page with a non-null publishedAt
+   * is reachable here, and only the allowlisted public DTO fields leave
+   * this method.
+   */
+  async getPublished(slug: string): Promise<PublicStatusPageDto> {
+    const page = await this.database.db.statusPage.findFirst({
+      where: { slug, publishedAt: { not: null } },
+      select: statusPageSelection,
+    });
+    if (!page || !page.publishedAt) throw statusPageNotFound();
+
+    const now = new Date();
+    const components = await this.buildComponentSources(
+      page.workspaceId,
+      page.components,
+      now,
+    );
+    const overallState = deriveOverallState(
+      components.map((component) => component.state),
+    );
+    return buildPublicStatusPageDto({
+      slug: page.slug,
+      title: page.title,
+      description: page.description,
+      publishedAt: page.publishedAt,
+      state: overallState,
+      dataFreshness: now,
+      components,
+    });
+  }
+
+  /**
+   * Unauthenticated visitor read of published incident history. Only
+   * incidents carrying at least one explicitly published (PUBLIC) event
+   * are returned, and only that event's sanitized text/timestamp leaves
+   * this method; monitor identity and private notes never enter the query
+   * result selection.
+   */
+  async getPublicIncidents(slug: string): Promise<PublicIncidentDto[]> {
+    const page = await this.database.db.statusPage.findFirst({
+      where: { slug, publishedAt: { not: null } },
+      select: {
+        workspaceId: true,
+        components: { select: { monitorId: true, publicName: true } },
+      },
+    });
+    if (!page) throw statusPageNotFound();
+    if (page.components.length === 0) return [];
+
+    const nameByMonitor = new Map(
+      page.components.map((component) => [
+        component.monitorId,
+        component.publicName,
+      ]),
+    );
+    const incidents = await this.database.db.incident.findMany({
+      where: {
+        workspaceId: page.workspaceId,
+        monitorId: { in: [...nameByMonitor.keys()] },
+        events: { some: { visibility: "PUBLIC" } },
+      },
+      orderBy: [{ observedStartAt: "desc" }, { id: "desc" }],
+      take: 50,
+      select: {
+        id: true,
+        monitorId: true,
+        observedStartAt: true,
+        resolvedAt: true,
+        events: {
+          where: { visibility: "PUBLIC" },
+          orderBy: { sequence: "asc" },
+          select: { type: true, text: true, createdAt: true },
+        },
+      },
+    });
+
+    return incidents.map((incident) =>
+      buildPublicIncidentDto({
+        id: incident.id,
+        componentName: nameByMonitor.get(incident.monitorId) ?? "Service",
+        startedAt: incident.observedStartAt,
+        resolvedAt: incident.resolvedAt,
+        updates: incident.events,
+      }),
+    );
+  }
+
+  private async buildComponentSources(
+    workspaceId: string,
+    components: readonly {
+      monitorId: string;
+      publicName: string;
+      position: number;
+    }[],
+    now: Date,
+  ): Promise<PublicStatusComponentSource[]> {
+    if (components.length === 0) return [];
+    const monitorIds = components.map((component) => component.monitorId);
+
+    const states = await this.database.db.monitorState.findMany({
+      where: { monitorId: { in: monitorIds } },
+      select: {
+        monitorId: true,
+        health: true,
+        lastResultAt: true,
+        activeIncidentId: true,
+      },
+    });
+    const stateByMonitor = new Map(
+      states.map((state) => [state.monitorId, state]),
+    );
+
+    const activeMaintenance = await this.database.db.maintenanceMonitor.findMany({
+      where: {
+        workspaceId,
+        monitorId: { in: monitorIds },
+        maintenance: {
+          cancelledAt: null,
+          startsAt: { lte: now },
+          endsAt: { gt: now },
+        },
+      },
+      select: { monitorId: true },
+    });
+    const monitorsInMaintenance = new Set(
+      activeMaintenance.map((entry) => entry.monitorId),
+    );
+
+    return components.map((component) => {
+      const state = stateByMonitor.get(component.monitorId);
+      const derived = deriveComponentState({
+        health: (state?.health ?? "PENDING") as MonitorHealth,
+        hasActiveIncident: state?.activeIncidentId != null,
+        hasActiveMaintenance: monitorsInMaintenance.has(component.monitorId),
+      });
+      return {
+        publicName: component.publicName,
+        position: component.position,
+        state: derived.state,
+        notice: derived.notice,
+        observedAt: state?.lastResultAt ?? null,
+      };
     });
   }
 }
