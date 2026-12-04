@@ -809,6 +809,14 @@ section p {
 .dashboard-layout section {
   margin-top: 0;
 }
+.first-run-panel {
+  border-style: dashed;
+  background: #f3f7f5;
+}
+.first-run-panel .ui-button {
+  display: inline-flex;
+  margin-top: 1rem;
+}
 .dashboard-summary {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
