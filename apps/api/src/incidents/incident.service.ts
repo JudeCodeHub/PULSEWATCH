@@ -139,6 +139,7 @@ export class IncidentService {
     workspaceId: string,
     incidentId: string,
     actorId: string,
+    requestId: string,
     now = new Date(),
   ) {
     return this.database.db.$transaction(async (transaction) => {
@@ -175,6 +176,15 @@ export class IncidentService {
         where: { id: incidentId },
         data: { acknowledgedAt: now, acknowledgedById: actorId },
       });
+      await appendAuditEvent(transaction, {
+        workspaceId,
+        actorId,
+        action: "incident.acknowledged",
+        resourceType: "incident",
+        resourceId: incidentId,
+        changedFields: ["acknowledgedAt"],
+        requestId,
+      });
       await publishWorkspaceUpdateHint(transaction, {
         workspaceId,
         resource: "incidents",
@@ -195,6 +205,7 @@ export class IncidentService {
     incidentId: string,
     actorId: string,
     text: string,
+    requestId: string,
     now = new Date(),
   ) {
     const sanitized = validatedUpdateText(text);
@@ -215,6 +226,15 @@ export class IncidentService {
         sanitized,
         now,
       );
+      await appendAuditEvent(transaction, {
+        workspaceId,
+        actorId,
+        action: "incident.update_added",
+        resourceType: "incident",
+        resourceId: incidentId,
+        changedFields: ["privateUpdate"],
+        requestId,
+      });
       await publishWorkspaceUpdateHint(transaction, {
         workspaceId,
         resource: "incidents",
