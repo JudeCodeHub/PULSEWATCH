@@ -1,0 +1,239 @@
+{
+  "title": "PulseWatch Overview",
+  "uid": "pulsewatch-overview",
+  "schemaVersion": 39,
+  "editable": true,
+  "timezone": "utc",
+  "time": { "from": "now-6h", "to": "now" },
+  "refresh": "30s",
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "type": "datasource",
+        "query": "prometheus",
+        "current": {}
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Scheduler due-check lag (seconds)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "targets": [
+        {
+          "expr": "pulsewatch_scheduler_due_lag_seconds",
+          "legendFormat": "due lag"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Scheduler due monitors (count)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "targets": [
+        {
+          "expr": "pulsewatch_scheduler_due_monitors",
+          "legendFormat": "due monitors"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Outbox pending / due events",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "targets": [
+        { "expr": "pulsewatch_outbox_pending_events", "legendFormat": "pending" },
+        { "expr": "pulsewatch_outbox_due_events", "legendFormat": "due" }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Outbox oldest undispatched age (seconds)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 180 },
+              { "color": "red", "value": 300 }
+            ]
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "pulsewatch_outbox_oldest_undispatched_age_seconds",
+          "legendFormat": "oldest undispatched age"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Check runs completed / unknown results (rate per 5m)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "targets": [
+        {
+          "expr": "rate(pulsewatch_check_runs_completed_total[5m])",
+          "legendFormat": "completed/s"
+        },
+        {
+          "expr": "rate(pulsewatch_check_results_unknown_total[5m])",
+          "legendFormat": "unknown/s"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Probe active leases vs configured concurrency",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "targets": [
+        { "expr": "pulsewatch_probe_active_leases", "legendFormat": "active leases" },
+        {
+          "expr": "pulsewatch_probe_worker_configured_concurrency",
+          "legendFormat": "configured concurrency"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Probe worker crashes (rate per 15m)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "targets": [
+        {
+          "expr": "increase(pulsewatch_probe_worker_crashes_total[15m])",
+          "legendFormat": "crashes / 15m"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Probe result codes by code (rate per 5m)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "targets": [
+        {
+          "expr": "sum by (code) (rate(pulsewatch_probe_result_codes_total[5m]))",
+          "legendFormat": "{{code}}"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Probe duration (ms, avg / max)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 32 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "targets": [
+        { "expr": "pulsewatch_probe_duration_avg_ms", "legendFormat": "avg ms" },
+        { "expr": "pulsewatch_probe_duration_max_ms", "legendFormat": "max ms" }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Database connections (total / active / idle)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 32 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "targets": [
+        { "expr": "pulsewatch_database_connections_total", "legendFormat": "total" },
+        { "expr": "pulsewatch_database_connections_active", "legendFormat": "active" },
+        { "expr": "pulsewatch_database_connections_idle", "legendFormat": "idle" }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "Notification delivery delay (seconds, avg / max)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 40 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "targets": [
+        { "expr": "pulsewatch_delivery_delay_avg_seconds", "legendFormat": "avg s" },
+        { "expr": "pulsewatch_delivery_delay_max_seconds", "legendFormat": "max s" }
+      ]
+    },
+    {
+      "id": 12,
+      "title": "Notification provider failures by destination/outcome (rate per 15m)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 40 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "targets": [
+        {
+          "expr": "sum by (destination_type, outcome) (increase(pulsewatch_provider_failures_total[15m]))",
+          "legendFormat": "{{destination_type}} / {{outcome}}"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "title": "HTTP requests by route and status code (rate per 5m)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 48 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "targets": [
+        {
+          "expr": "sum by (route, status_code) (rate(pulsewatch_http_requests_total[5m]))",
+          "legendFormat": "{{route}} [{{status_code}}]"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "title": "HTTP 5xx rate (% of total requests)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 48 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 0.01 },
+              { "color": "red", "value": 0.05 }
+            ]
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(pulsewatch_http_requests_total{status_code=~\"5..\"}[5m])) / sum(rate(pulsewatch_http_requests_total[5m]))",
+          "legendFormat": "5xx ratio"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "title": "HTTP request duration by route (avg ms)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 56 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "targets": [
+        {
+          "expr": "pulsewatch_http_request_duration_avg_ms",
+          "legendFormat": "{{method}} {{route}}"
+        }
+      ]
+    }
+  ]
+}
