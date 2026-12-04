@@ -1251,6 +1251,51 @@ section p {
   color: #526760;
   font-size: 0.8rem;
 }
+.public-status-incidents {
+  display: grid;
+  gap: 0.75rem;
+}
+.public-status-incidents > ul {
+  display: grid;
+  gap: 1rem;
+  padding: 0;
+  list-style: none;
+}
+.public-status-incident {
+  padding: 1rem;
+  border: 1px solid #c6d6d0;
+  border-radius: 0.65rem;
+  background: #fff;
+}
+.public-status-incident h3 {
+  margin: 0;
+}
+.public-status-incident-meta {
+  color: #526760;
+  font-size: 0.875rem;
+  margin: 0.25rem 0 0.75rem;
+}
+.public-status-incident-updates {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.public-status-incident-updates li {
+  padding-left: 0.75rem;
+  border-left: 2px solid #c6d6d0;
+}
+.public-status-incident-update-type {
+  font-weight: 700;
+}
+.public-status-incident-update-time {
+  color: #526760;
+  font-size: 0.8rem;
+}
+.public-status-incident-updates p {
+  margin: 0.25rem 0 0;
+}
 @media (max-width: 600px) {
   .public-status-page {
     padding: 1.25rem 1rem;
