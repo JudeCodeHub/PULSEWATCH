@@ -163,6 +163,7 @@ model Workspace {
   notificationDeliveries NotificationDelivery[]
   auditLogs              AuditLog[]
   hourlyRollups          HourlyRollup[]
+  statusPages            StatusPage[]
 
   @@map("workspaces")
 }
@@ -225,6 +226,7 @@ model Monitor {
   alertSubscriptions     AlertSubscription[]
   configurationIntervals MonitorConfigurationInterval[]
   hourlyRollups          HourlyRollup[]
+  statusComponents       StatusComponent[]
 
   @@unique([workspaceId, id], map: "monitors_workspace_id_id_key")
   @@index([workspaceId, enabled, nextDueAt], map: "monitors_workspace_schedule_idx")
@@ -277,6 +279,42 @@ model MaintenanceMonitor {
   @@id([maintenanceId, monitorId], map: "maintenance_monitors_pkey")
   @@index([workspaceId, monitorId], map: "maintenance_monitors_workspace_monitor_idx")
   @@map("maintenance_monitors")
+}
+
+model StatusPage {
+  id          String            @id @default(uuid()) @db.Uuid
+  workspaceId String            @map("workspace_id") @db.Uuid
+  slug        String            @unique(map: "status_pages_slug_key") @db.VarChar(63)
+  title       String            @db.VarChar(100)
+  description String            @db.VarChar(2000)
+  publishedAt DateTime?         @map("published_at") @db.Timestamptz(6)
+  version     Int               @default(1)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  components  StatusComponent[]
+
+  @@unique([workspaceId, id], map: "status_pages_workspace_id_id_key")
+  @@index([workspaceId, createdAt], map: "status_pages_workspace_created_idx")
+  @@map("status_pages")
+}
+
+model StatusComponent {
+  id          String     @id @default(uuid()) @db.Uuid
+  workspaceId String     @map("workspace_id") @db.Uuid
+  pageId      String     @map("page_id") @db.Uuid
+  monitorId   String     @map("monitor_id") @db.Uuid
+  publicName  String     @map("public_name") @db.VarChar(100)
+  position    Int
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  page        StatusPage @relation(fields: [workspaceId, pageId], references: [workspaceId, id], onDelete: Cascade)
+  monitor     Monitor    @relation(fields: [workspaceId, monitorId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([pageId, monitorId], map: "status_components_page_monitor_key")
+  @@unique([pageId, position], map: "status_components_page_position_key")
+  @@index([workspaceId, monitorId], map: "status_components_workspace_monitor_idx")
+  @@map("status_components")
 }
 
 model IdempotencyRecord {
