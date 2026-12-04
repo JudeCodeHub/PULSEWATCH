@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { ApiError, apiRequest } from "../../lib/api-client";
 import { Button, Feedback, Field } from "../ui";
+import { invalidateMonitorPageCache } from "./monitor-table";
 
 interface HeaderDraft {
   id: string;
@@ -36,6 +38,7 @@ export function MonitorCreationForm({ workspaceId }: { workspaceId: string }) {
   const [headers, setHeaders] = useState<HeaderDraft[]>([]);
   const [result, setResult] = useState<TestResult>();
   const [message, setMessage] = useState<string>();
+  const [createdId, setCreatedId] = useState<string>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState<"test" | "save">();
 
@@ -73,6 +76,7 @@ export function MonitorCreationForm({ workspaceId }: { workspaceId: string }) {
       setBusy(action);
       setError(undefined);
       setMessage(undefined);
+      if (action === "save") setCreatedId(undefined);
       const body = payload(form);
       if (action === "test") {
         const tested = await apiRequest<TestResult>(
@@ -89,7 +93,9 @@ export function MonitorCreationForm({ workspaceId }: { workspaceId: string }) {
             body,
           },
         );
-        setMessage(`Monitor created successfully (${created.id}).`);
+        invalidateMonitorPageCache(workspaceId);
+        setCreatedId(created.id);
+        setMessage("Monitor created and scheduled for its first check.");
       }
     } catch (cause) {
       setError(
@@ -111,6 +117,16 @@ export function MonitorCreationForm({ workspaceId }: { workspaceId: string }) {
       }}
     >
       {message && <Feedback tone="success">{message}</Feedback>}
+      {createdId && (
+        <Feedback>
+          The safe test was independent from uptime. Scheduled monitoring is now
+          authoritative.{" "}
+          <Link href={`/workspaces/${workspaceId}/monitors/${createdId}`}>
+            Follow the first scheduled result
+          </Link>{" "}
+          on the monitor detail page.
+        </Feedback>
+      )}
       {error && <Feedback tone="error">{error}</Feedback>}
       <section className="monitor-form__section">
         <h2>Endpoint</h2>
