@@ -701,6 +701,24 @@ export class MonitorService {
         where: { monitorId },
         data: { health: "PAUSED", failureStreak: 0, recoveryStreak: 0 },
       });
+
+      const affectedComponents = await transaction.statusComponent.findMany({
+        where: { workspaceId, monitorId },
+        select: { pageId: true },
+      });
+      if (affectedComponents.length > 0) {
+        await transaction.statusComponent.deleteMany({
+          where: { workspaceId, monitorId },
+        });
+        await transaction.statusPage.updateMany({
+          where: {
+            workspaceId,
+            id: { in: [...new Set(affectedComponents.map((c) => c.pageId))] },
+          },
+          data: { version: { increment: 1 } },
+        });
+      }
+
       await appendAuditEvent(transaction, {
         workspaceId,
         actorId,
