@@ -11,6 +11,7 @@ import {
 } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { SessionGuard } from "../auth/session.guard.js";
+import { getOrCreateRequestId } from "../common/request-id.js";
 import { WorkspaceGuard } from "../workspaces/workspace.guard.js";
 import type { WorkspaceRequest } from "../workspaces/workspace.guard.js";
 import {
@@ -24,6 +25,7 @@ import {
   CreateIncidentUpdateDto,
   IncidentDetailQueryDto,
   IncidentListQueryDto,
+  PublishIncidentUpdateDto,
 } from "./incident.dto.js";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { IncidentService } from "./incident.service.js";
@@ -83,6 +85,39 @@ export class IncidentController {
       incidentId,
       request.session!.userId,
       input.text,
+    );
+  }
+
+  @Post(":incidentId/public-updates/preview")
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_CONFIGURATION)
+  @ApiOperation({ summary: "Preview a public incident update before publishing" })
+  previewPublicUpdate(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("incidentId", new ParseUUIDPipe()) incidentId: string,
+    @Body() input: PublishIncidentUpdateDto,
+  ) {
+    return this.incidents.previewPublicUpdate(
+      workspaceId,
+      incidentId,
+      input.text,
+    );
+  }
+
+  @Post(":incidentId/public-updates")
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_CONFIGURATION)
+  @ApiOperation({ summary: "Publish a customer-facing incident update" })
+  publishUpdate(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("incidentId", new ParseUUIDPipe()) incidentId: string,
+    @Body() input: PublishIncidentUpdateDto,
+    @Req() request: WorkspaceRequest,
+  ) {
+    return this.incidents.publishUpdate(
+      workspaceId,
+      incidentId,
+      request.session!.userId,
+      input.text,
+      getOrCreateRequestId(request),
     );
   }
 }

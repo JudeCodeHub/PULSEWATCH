@@ -7,6 +7,7 @@ import { publishWorkspaceUpdateHint, type Prisma } from "@pulsewatch/database";
 // Runtime import is required for Nest dependency injection.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { DatabaseService } from "../database/database.service.js";
+import { appendAuditEvent } from "../audit/audit-event.js";
 import type {
   IncidentDetailQueryDto,
   IncidentListQueryDto,
@@ -196,18 +197,7 @@ export class IncidentService {
     text: string,
     now = new Date(),
   ) {
-    const sanitized = sanitizeIncidentText(text);
-    if (
-      typeof sanitized !== "string" ||
-      sanitized.length < 1 ||
-      sanitized.length > 2000
-    ) {
-      throw new BadRequestException({
-        code: "INVALID_INCIDENT_UPDATE",
-        message:
-          "Incident update text must contain between 1 and 2000 characters.",
-      });
-    }
+    const sanitized = validatedUpdateText(text);
     return this.database.db.$transaction(async (transaction) => {
       const rows = await transaction.$queryRaw<Array<{ id: string }>>`
         SELECT id
@@ -244,6 +234,93 @@ export class IncidentService {
     text: string | null,
     createdAt: Date,
   ) {
+    return this.appendEvent(
+      transaction,
+      incidentId,
+      actorId,
+      type,
+      "PRIVATE",
+      text,
+      createdAt,
+    );
+  }
+
+  /**
+   * Shows exactly what a public incident update would contain if
+   * published, without creating any event. The PRD requires an explicit
+   * confirmation preview before private operator text is ever exposed.
+   */
+  async previewPublicUpdate(
+    workspaceId: string,
+    incidentId: string,
+    text: string,
+    now = new Date(),
+  ) {
+    const sanitized = validatedUpdateText(text);
+    const incident = await this.database.db.incident.findFirst({
+      where: { id: incidentId, workspaceId },
+      select: { id: true },
+    });
+    if (!incident) throw incidentNotFound();
+    return { type: "UPDATE" as const, text: sanitized, createdAt: now };
+  }
+
+  async publishUpdate(
+    workspaceId: string,
+    incidentId: string,
+    actorId: string,
+    text: string,
+    requestId: string,
+    now = new Date(),
+  ) {
+    const sanitized = validatedUpdateText(text);
+    return this.database.db.$transaction(async (transaction) => {
+      const rows = await transaction.$queryRaw<Array<{ id: string }>>`
+        SELECT id
+        FROM incidents
+        WHERE id = ${incidentId}::uuid
+          AND workspace_id = ${workspaceId}::uuid
+        FOR UPDATE
+      `;
+      if (!rows[0]) throw incidentNotFound();
+      const event = await this.appendEvent(
+        transaction,
+        incidentId,
+        actorId,
+        "UPDATE",
+        "PUBLIC",
+        sanitized,
+        now,
+      );
+      await appendAuditEvent(transaction, {
+        workspaceId,
+        actorId,
+        action: "incident.update_published",
+        resourceType: "incident",
+        resourceId: incidentId,
+        changedFields: ["publicUpdate"],
+        requestId,
+      });
+      await publishWorkspaceUpdateHint(transaction, {
+        workspaceId,
+        resource: "incidents",
+        resourceId: incidentId,
+      });
+      return event;
+    });
+  }
+
+  private async appendEvent(
+    transaction: Parameters<
+      Parameters<DatabaseService["db"]["$transaction"]>[0]
+    >[0],
+    incidentId: string,
+    actorId: string,
+    type: "ACKNOWLEDGED" | "UPDATE",
+    visibility: "PRIVATE" | "PUBLIC",
+    text: string | null,
+    createdAt: Date,
+  ) {
     const latest = await transaction.incidentEvent.findFirst({
       where: { incidentId },
       orderBy: { sequence: "desc" },
@@ -254,7 +331,7 @@ export class IncidentService {
         incidentId,
         actorId,
         type,
-        visibility: "PRIVATE",
+        visibility,
         text,
         sequence: (latest?.sequence ?? 0) + 1,
         createdAt,
@@ -270,6 +347,22 @@ export class IncidentService {
       },
     });
   }
+}
+
+function validatedUpdateText(text: string): string {
+  const sanitized = sanitizeIncidentText(text);
+  if (
+    typeof sanitized !== "string" ||
+    sanitized.length < 1 ||
+    sanitized.length > 2000
+  ) {
+    throw new BadRequestException({
+      code: "INVALID_INCIDENT_UPDATE",
+      message:
+        "Incident update text must contain between 1 and 2000 characters.",
+    });
+  }
+  return sanitized;
 }
 
 function incidentNotFound() {

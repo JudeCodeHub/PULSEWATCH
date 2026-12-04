@@ -102,6 +102,52 @@ export class StatusPageController {
       getOrCreateRequestId(request),
     );
   }
+
+  @Get(":pageId/preview")
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_CONFIGURATION)
+  @ApiOperation({ summary: "Preview the exact public status page content" })
+  preview(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("pageId", new ParseUUIDPipe()) pageId: string,
+  ) {
+    return this.statusPages.preview(workspaceId, pageId);
+  }
+
+  @Post(":pageId/publish")
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_CONFIGURATION)
+  @ApiOperation({ summary: "Publish a status page" })
+  publish(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("pageId", new ParseUUIDPipe()) pageId: string,
+    @Headers("if-match") ifMatch: string | undefined,
+    @Req() request: WorkspaceRequest,
+  ) {
+    return this.statusPages.publish(
+      workspaceId,
+      pageId,
+      request.session!.userId,
+      parseStatusPageVersion(ifMatch),
+      getOrCreateRequestId(request),
+    );
+  }
+
+  @Post(":pageId/unpublish")
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_CONFIGURATION)
+  @ApiOperation({ summary: "Unpublish a status page" })
+  unpublish(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("pageId", new ParseUUIDPipe()) pageId: string,
+    @Headers("if-match") ifMatch: string | undefined,
+    @Req() request: WorkspaceRequest,
+  ) {
+    return this.statusPages.unpublish(
+      workspaceId,
+      pageId,
+      request.session!.userId,
+      parseStatusPageVersion(ifMatch),
+      getOrCreateRequestId(request),
+    );
+  }
 }
 
 export function parseStatusPageVersion(value: string | undefined): number {

@@ -68,3 +68,11 @@ export class CreateIncidentUpdateDto {
   @MaxLength(2000)
   text!: string;
 }
+
+export class PublishIncidentUpdateDto {
+  @Transform(({ value }: { value: unknown }) => sanitizeIncidentText(value))
+  @IsString()
+  @MinLength(1)
+  @MaxLength(2000)
+  text!: string;
+}
