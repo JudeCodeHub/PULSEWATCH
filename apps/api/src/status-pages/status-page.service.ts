@@ -11,6 +11,7 @@ import { appendAuditEvent } from "../audit/audit-event.js";
 import { DatabaseService } from "../database/database.service.js";
 import type {
   CreateStatusPageDto,
+  ReplaceStatusComponentsDto,
   UpdateStatusPageDto,
 } from "./status-page.dto.js";
 
@@ -24,6 +25,15 @@ const statusPageSelection = {
   version: true,
   createdAt: true,
   updatedAt: true,
+  components: {
+    orderBy: [{ position: "asc" as const }, { id: "asc" as const }],
+    select: {
+      id: true,
+      monitorId: true,
+      publicName: true,
+      position: true,
+    },
+  },
 };
 
 @Injectable()
@@ -129,6 +139,78 @@ export class StatusPageService {
       if (isUniqueConstraintError(error)) throw slugConflict();
       throw error;
     }
+  }
+
+  async replaceComponents(
+    workspaceId: string,
+    pageId: string,
+    actorId: string,
+    expectedVersion: number,
+    input: ReplaceStatusComponentsDto,
+    requestId: string,
+  ) {
+    return this.database.db.$transaction(async (transaction) => {
+      await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${workspaceId}, 0))`;
+      const page = await transaction.statusPage.findFirst({
+        where: { id: pageId, workspaceId },
+        select: { id: true },
+      });
+      if (!page) throw statusPageNotFound();
+
+      const monitorIds = input.components.map(({ monitorId }) => monitorId);
+      const monitorCount = await transaction.monitor.count({
+        where: {
+          workspaceId,
+          id: { in: monitorIds },
+          deletedAt: null,
+        },
+      });
+      if (monitorCount !== monitorIds.length) {
+        throw new BadRequestException({
+          code: "INVALID_STATUS_COMPONENT_MONITOR",
+          message:
+            "Every component must reference an active workspace monitor.",
+        });
+      }
+
+      const updated = await transaction.statusPage.updateMany({
+        where: { id: pageId, workspaceId, version: expectedVersion },
+        data: { version: { increment: 1 } },
+      });
+      if (updated.count !== 1) {
+        throw new ConflictException({
+          code: "STATUS_PAGE_VERSION_CONFLICT",
+          message: "The status page changed; reload it before editing.",
+        });
+      }
+      await transaction.statusComponent.deleteMany({
+        where: { pageId, workspaceId },
+      });
+      if (input.components.length > 0) {
+        await transaction.statusComponent.createMany({
+          data: input.components.map((component, position) => ({
+            workspaceId,
+            pageId,
+            monitorId: component.monitorId,
+            publicName: component.publicName,
+            position,
+          })),
+        });
+      }
+      await appendAuditEvent(transaction, {
+        workspaceId,
+        actorId,
+        action: "status_page.components_updated",
+        resourceType: "status_page",
+        resourceId: pageId,
+        changedFields: ["components"],
+        requestId,
+      });
+      return transaction.statusPage.findUniqueOrThrow({
+        where: { id: pageId },
+        select: statusPageSelection,
+      });
+    });
   }
 }
 
