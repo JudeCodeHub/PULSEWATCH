@@ -2,7 +2,9 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Headers,
   Param,
   ParseUUIDPipe,
@@ -61,6 +63,23 @@ export class StatusPageController {
   @ApiOperation({ summary: "List status pages" })
   list(@Param("workspaceId", new ParseUUIDPipe()) workspaceId: string) {
     return this.statusPages.list(workspaceId);
+  }
+
+  @Delete(":pageId")
+  @HttpCode(204)
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_CONFIGURATION)
+  @ApiOperation({ summary: "Delete a status page" })
+  remove(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("pageId", new ParseUUIDPipe()) pageId: string,
+    @Req() request: WorkspaceRequest,
+  ) {
+    return this.statusPages.remove(
+      workspaceId,
+      pageId,
+      request.session!.userId,
+      getOrCreateRequestId(request),
+    );
   }
 
   @Patch(":pageId")

@@ -99,6 +99,31 @@ export class StatusPageService {
     });
   }
 
+  async remove(
+    workspaceId: string,
+    pageId: string,
+    actorId: string,
+    requestId: string,
+  ): Promise<void> {
+    await this.database.db.$transaction(async (transaction) => {
+      const page = await transaction.statusPage.findFirst({
+        where: { id: pageId, workspaceId },
+        select: { id: true },
+      });
+      if (!page) throw statusPageNotFound();
+      await transaction.statusPage.delete({ where: { id: pageId } });
+      await appendAuditEvent(transaction, {
+        workspaceId,
+        actorId,
+        action: "status_page.deleted",
+        resourceType: "status_page",
+        resourceId: pageId,
+        changedFields: [],
+        requestId,
+      });
+    });
+  }
+
   async update(
     workspaceId: string,
     pageId: string,
