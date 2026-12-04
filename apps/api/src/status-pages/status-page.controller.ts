@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Req,
   UseGuards,
 } from "@nestjs/common";
@@ -25,7 +26,11 @@ import {
 } from "../workspaces/workspace-permission.guard.js";
 // Runtime imports are required for Nest metadata.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
-import { CreateStatusPageDto, UpdateStatusPageDto } from "./status-page.dto.js";
+import {
+  CreateStatusPageDto,
+  ReplaceStatusComponentsDto,
+  UpdateStatusPageDto,
+} from "./status-page.dto.js";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { StatusPageService } from "./status-page.service.js";
 
@@ -69,6 +74,26 @@ export class StatusPageController {
     @Req() request: WorkspaceRequest,
   ) {
     return this.statusPages.update(
+      workspaceId,
+      pageId,
+      request.session!.userId,
+      parseStatusPageVersion(ifMatch),
+      input,
+      getOrCreateRequestId(request),
+    );
+  }
+
+  @Put(":pageId/components")
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_CONFIGURATION)
+  @ApiOperation({ summary: "Replace ordered status page components" })
+  replaceComponents(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("pageId", new ParseUUIDPipe()) pageId: string,
+    @Headers("if-match") ifMatch: string | undefined,
+    @Body() input: ReplaceStatusComponentsDto,
+    @Req() request: WorkspaceRequest,
+  ) {
+    return this.statusPages.replaceComponents(
       workspaceId,
       pageId,
       request.session!.userId,

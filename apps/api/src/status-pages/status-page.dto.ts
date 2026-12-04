@@ -1,11 +1,16 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { Transform } from "class-transformer";
+import { Transform, Type } from "class-transformer";
 import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   MaxLength,
   MinLength,
+  ValidateNested,
 } from "class-validator";
 
 const STATUS_PAGE_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
@@ -73,4 +78,27 @@ export class UpdateStatusPageDto {
   @IsString()
   @MaxLength(2000)
   description?: string;
+}
+
+export class StatusComponentInputDto {
+  @ApiProperty({ format: "uuid" })
+  @IsUUID()
+  monitorId!: string;
+
+  @ApiProperty({ maxLength: 100 })
+  @Transform(({ value }: { value: unknown }) => normalizeStatusPageText(value))
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  publicName!: string;
+}
+
+export class ReplaceStatusComponentsDto {
+  @ApiProperty({ type: [StatusComponentInputDto], maxItems: 50 })
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ArrayUnique((component: StatusComponentInputDto) => component.monitorId)
+  @ValidateNested({ each: true })
+  @Type(() => StatusComponentInputDto)
+  components!: StatusComponentInputDto[];
 }
