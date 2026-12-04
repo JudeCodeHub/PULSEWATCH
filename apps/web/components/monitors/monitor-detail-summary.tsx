@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, apiRequest } from "../../lib/api-client";
 import { Button, Feedback } from "../ui";
+import { useWorkspaceUpdates } from "../workspace/workspace-update-provider";
 
 interface MonitorDetail {
   id: string;
@@ -78,6 +79,7 @@ export function MonitorDetailSummary({
     const timer = globalThis.setInterval(() => void load(), 15_000);
     return () => globalThis.clearInterval(timer);
   }, [load]);
+  useWorkspaceUpdates(["monitors"], load);
   if (!monitor && !error) return <Feedback>Loading monitor…</Feedback>;
   if (!monitor) return <Feedback tone="error">{error}</Feedback>;
 

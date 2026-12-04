@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, apiRequest } from "../../lib/api-client";
 import { Button, Feedback } from "../ui";
+import { useWorkspaceUpdates } from "../workspace/workspace-update-provider";
 
 type ReportingWindow = "24h" | "7d" | "30d";
 interface AvailabilityMetric {
@@ -65,6 +66,7 @@ export function AvailabilityOverview({
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
+  useWorkspaceUpdates(["monitors"], load);
 
   if (!metrics && !error) return <Feedback>Loading availability…</Feedback>;
   if (!metrics)

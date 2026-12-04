@@ -1,9 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react";
 import { ApiError, apiRequest } from "../../lib/api-client";
 import { Button, Feedback, Field } from "../ui";
+import { useWorkspaceUpdates } from "../workspace/workspace-update-provider";
 
 interface MonitorRow {
   id: string;
@@ -54,6 +61,11 @@ export function MonitorTable({ workspaceId }: { workspaceId: string }) {
     if (cursor) params.set("cursor", cursor);
     return params.toString();
   }, [cursor, direction, filters, health, sort]);
+  const refresh = useCallback(() => {
+    invalidateMonitorPageCache(workspaceId);
+    setReload((value) => value + 1);
+  }, [workspaceId]);
+  useWorkspaceUpdates(["monitors"], refresh);
 
   useEffect(() => {
     const key = monitorPageCacheKey(workspaceId, query);

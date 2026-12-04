@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, apiRequest } from "../../lib/api-client";
 import { Button, Feedback } from "../ui";
+import { useWorkspaceUpdates } from "../workspace/workspace-update-provider";
 
 type IncidentStatus = "all" | "active" | "resolved";
 interface IncidentRow {
@@ -44,6 +45,8 @@ export function IncidentList({ workspaceId }: { workspaceId: string }) {
     if (cursor) params.set("cursor", cursor);
     return params.toString();
   }, [cursor, status]);
+  const refresh = useCallback(() => setReload((value) => value + 1), []);
+  useWorkspaceUpdates(["incidents"], refresh);
 
   useEffect(() => {
     let active = true;

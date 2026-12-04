@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, apiRequest } from "../../lib/api-client";
 import { Button, Feedback } from "../ui";
+import { useWorkspaceUpdates } from "../workspace/workspace-update-provider";
 
 interface LatencyMetric {
   latency: {
@@ -68,6 +69,7 @@ export function MonitorObservations({
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
+  useWorkspaceUpdates(["monitors"], load);
 
   async function loadMore() {
     if (!nextCursor) return;
