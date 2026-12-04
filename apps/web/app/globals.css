@@ -119,6 +119,26 @@
 .ui-dialog__header h2 {
   margin: 0;
 }
+.status-page-preview {
+  display: grid;
+  gap: 0.75rem;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.status-page-preview-components,
+.status-page-preview-incidents {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+.status-page-preview-components li,
+.status-page-preview-incidents > li {
+  padding: 0.65rem;
+  border: 1px solid #c6d6d0;
+  border-radius: 0.5rem;
+  background: #f5f8f7;
+}
 
 .skip-link {
   position: fixed;

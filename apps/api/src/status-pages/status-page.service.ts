@@ -253,12 +253,14 @@ export class StatusPageService {
   /**
    * Shows exactly the public fields the live page would render, computed
    * from current monitor/incident/maintenance state, without requiring the
-   * page to be published first.
+   * page to be published first. Covers both the component summary and any
+   * already-published incident history, since both are part of what a
+   * visitor would see once the page is live.
    */
   async preview(
     workspaceId: string,
     pageId: string,
-  ): Promise<PublicStatusPageDto> {
+  ): Promise<{ page: PublicStatusPageDto; incidents: PublicIncidentDto[] }> {
     const page = await this.database.db.statusPage.findFirst({
       where: { id: pageId, workspaceId },
       select: statusPageSelection,
@@ -274,15 +276,22 @@ export class StatusPageService {
     const overallState = deriveOverallState(
       components.map((component) => component.state),
     );
-    return buildPublicStatusPageDto({
-      slug: page.slug,
-      title: page.title,
-      description: page.description,
-      publishedAt: page.publishedAt ?? now,
-      state: overallState,
-      dataFreshness: now,
-      components,
-    });
+    const incidents = await this.buildPublicIncidents(
+      workspaceId,
+      page.components,
+    );
+    return {
+      page: buildPublicStatusPageDto({
+        slug: page.slug,
+        title: page.title,
+        description: page.description,
+        publishedAt: page.publishedAt ?? now,
+        state: overallState,
+        dataFreshness: now,
+        components,
+      }),
+      incidents,
+    };
   }
 
   async publish(
@@ -414,17 +423,23 @@ export class StatusPageService {
       },
     });
     if (!page) throw statusPageNotFound();
-    if (page.components.length === 0) return [];
+    return this.buildPublicIncidents(page.workspaceId, page.components);
+  }
 
+  private async buildPublicIncidents(
+    workspaceId: string,
+    components: readonly { monitorId: string; publicName: string }[],
+  ): Promise<PublicIncidentDto[]> {
+    if (components.length === 0) return [];
     const nameByMonitor = new Map(
-      page.components.map((component) => [
+      components.map((component) => [
         component.monitorId,
         component.publicName,
       ]),
     );
     const incidents = await this.database.db.incident.findMany({
       where: {
-        workspaceId: page.workspaceId,
+        workspaceId,
         monitorId: { in: [...nameByMonitor.keys()] },
         events: { some: { visibility: "PUBLIC" } },
       },
