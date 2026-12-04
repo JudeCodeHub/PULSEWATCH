@@ -4,6 +4,10 @@ import { createDatabaseClient } from "@pulsewatch/database";
 import { runScheduler } from "./scheduler-process.js";
 import { planDueRuns, pollDueMonitors } from "./due-monitor-claimer.js";
 import { reconcileIncompleteRuns } from "./run-reconciler.js";
+import {
+  RAW_CHECK_RETENTION_POLL_INTERVAL_MS,
+  retainRawChecks,
+} from "./raw-check-retention.js";
 
 async function bootstrap() {
   try {
@@ -19,6 +23,7 @@ async function bootstrap() {
       });
     }
   }
+  let lastRetentionRunAt = 0;
   await runScheduler({
     environment: process.env,
     createDatabase: createDatabaseClient,
@@ -35,6 +40,14 @@ async function bootstrap() {
             settings.batchSize,
             settings.maxPerWorkspace,
           );
+          const now = Date.now();
+          if (
+            now - lastRetentionRunAt >=
+            RAW_CHECK_RETENTION_POLL_INTERVAL_MS
+          ) {
+            lastRetentionRunAt = now;
+            await retainRawChecks(database, settings.batchSize);
+          }
         },
       }),
   });
