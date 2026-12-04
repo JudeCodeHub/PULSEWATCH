@@ -8,6 +8,7 @@ import { IncidentModule } from "./incidents/incident.module.js";
 import { MaintenanceModule } from "./maintenance/maintenance.module.js";
 import { AlertDestinationModule } from "./alerts/alert-destination.module.js";
 import { MetricsModule } from "./metrics/metrics.module.js";
+import { WorkspaceUpdateModule } from "./workspace-updates/workspace-update.module.js";
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { MetricsModule } from "./metrics/metrics.module.js";
     MaintenanceModule,
     AlertDestinationModule,
     MetricsModule,
+    WorkspaceUpdateModule,
   ],
   controllers: [AppController, ExamplesController],
 })
