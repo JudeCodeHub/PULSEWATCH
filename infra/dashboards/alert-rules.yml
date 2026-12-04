@@ -1,0 +1,65 @@
+# Alert-worthy *sustained* failure conditions, derived from the metrics
+# exposed by apps/api/src/health (PW-202/PW-203/PW-204). Each rule uses a
+# "for" duration so a single noisy sample never pages anyone; only a
+# sustained condition does. Thresholds are starting points, not tuned
+# SLOs, and should be revisited once real traffic/volume data exists.
+groups:
+  - name: pulsewatch-sustained-failures
+    rules:
+      - alert: SchedulerDueLagSustained
+        expr: pulsewatch_scheduler_due_lag_seconds > 60
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Scheduler due-check lag has exceeded 60s for 10 minutes"
+          description: "Monitors are not being claimed promptly; check scheduler process health and claim throughput."
+
+      - alert: OutboxBacklogSustained
+        expr: pulsewatch_outbox_oldest_undispatched_age_seconds > 300
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Oldest undispatched outbox event is older than 5 minutes"
+          description: "The outbox dispatcher is falling behind; check runs may not be reaching workers."
+
+      - alert: ProbeWorkerCrashLoopSustained
+        expr: increase(pulsewatch_probe_worker_crashes_total[15m]) > 0
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Probe worker has recorded crash-safe failure codes repeatedly over 15 minutes"
+          description: "Investigate probe-worker process stability (RUN_EXPIRED/RUN_INVALIDATED codes)."
+
+      - alert: NotificationProviderFailuresSustained
+        expr: sum(increase(pulsewatch_provider_failures_total[15m])) > 5
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 5 notification delivery attempts failed in 15 minutes"
+          description: "Check destination provider health (email/webhook) and delivery-attempt outcomes."
+
+      - alert: HttpServerErrorRateSustained
+        expr: |
+          sum(rate(pulsewatch_http_requests_total{status_code=~"5.."}[5m]))
+            /
+          sum(rate(pulsewatch_http_requests_total[5m]))
+          > 0.05
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "API 5xx rate has exceeded 5% for 10 minutes"
+          description: "Sustained server error rate across all routes; check recent deploys and database health."
+
+      - alert: DatabaseConnectionPoolSaturatedSustained
+        expr: pulsewatch_database_connections_active / pulsewatch_database_connections_total > 0.9
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL connection pool has been over 90% active for 10 minutes"
+          description: "Risk of connection exhaustion across API/scheduler/workers; check for long-running queries or a leak."

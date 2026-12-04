@@ -1,0 +1,20 @@
+# Minimal Prometheus scrape configuration for the PulseWatch API's
+# restricted /metrics endpoint (PW-202/PW-204). Not wired into
+# compose.yaml: no Prometheus/Grafana service runs in local dev today
+# (see infra/README.md). This file is the checked-in source of truth
+# for standing up monitoring against a running deployment.
+global:
+  scrape_interval: 15s
+
+rule_files:
+  - alert-rules.yml
+
+scrape_configs:
+  - job_name: pulsewatch-api
+    metrics_path: /metrics
+    scheme: https
+    authorization:
+      type: Bearer
+      credentials_file: /run/secrets/pulsewatch_metrics_token
+    static_configs:
+      - targets: ["api.pulsewatch.invalid"]

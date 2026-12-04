@@ -63,6 +63,10 @@ Update the API `DATABASE_URL` to use the same port/password when overriding. URL
 
 Image release tags and registry digests are pinned in Compose; update both deliberately when upgrading. Local volumes are `pulsewatch_postgres-data`, `pulsewatch_redis-data` and `pulsewatch_mailpit-data`. Development PostgreSQL uses its bootstrap superuser and Redis/Mailpit have no local authentication. These settings are not production credential/network configuration. The Compose services share an explicitly internal `infrastructure` bridge with no external route, while loopback-published ports remain available to host-run development processes. This local boundary is not production proof; required deployment controls are defined in [`probe-egress-policy.md`](probe-egress-policy.md).
 
+## Metrics dashboard
+
+[`dashboards/`](dashboards/) holds checked-in monitoring definitions for the API's restricted `/metrics` endpoint (Prometheus text exposition, see `apps/api/src/health`): a `pulsewatch-overview.json` Grafana dashboard covering scheduler, outbox, probe, database, notification and HTTP route health; a `prometheus.yml` scrape config; and `alert-rules.yml` defining alert-worthy *sustained* failure conditions (each gated by a `for:` duration so a single bad sample never pages anyone). No Prometheus/Grafana service runs in local dev — these files are the source of truth for standing up monitoring against a running deployment, not something `infra:up` starts today.
+
 ## Verify or troubleshoot
 
 ```sh
