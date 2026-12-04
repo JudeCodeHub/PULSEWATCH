@@ -16,6 +16,10 @@ import {
   CREDENTIAL_RETENTION_POLL_INTERVAL_MS,
   retainExpiredCredentials,
 } from "./credential-retention.js";
+import {
+  WORKSPACE_PURGE_POLL_INTERVAL_MS,
+  purgeTombstonedWorkspaces,
+} from "./workspace-purge.js";
 
 async function bootstrap() {
   try {
@@ -34,6 +38,7 @@ async function bootstrap() {
   let lastRetentionRunAt = 0;
   let lastHistoricalRetentionRunAt = 0;
   let lastCredentialRetentionRunAt = 0;
+  let lastWorkspacePurgeRunAt = 0;
   await runScheduler({
     environment: process.env,
     createDatabase: createDatabaseClient,
@@ -71,6 +76,13 @@ async function bootstrap() {
           ) {
             lastCredentialRetentionRunAt = now;
             await retainExpiredCredentials(database, settings.batchSize);
+          }
+          if (
+            now - lastWorkspacePurgeRunAt >=
+            WORKSPACE_PURGE_POLL_INTERVAL_MS
+          ) {
+            lastWorkspacePurgeRunAt = now;
+            await purgeTombstonedWorkspaces(database);
           }
         },
       }),
