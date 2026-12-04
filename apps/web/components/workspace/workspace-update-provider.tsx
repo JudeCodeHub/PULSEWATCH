@@ -2,16 +2,20 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
 
 type UpdateResource = "monitors" | "incidents";
 type Listener = () => void;
 interface UpdateContextValue {
+  connected: boolean;
+  visible: boolean;
   subscribe(
     resources: readonly UpdateResource[],
     listener: Listener,
@@ -30,26 +34,45 @@ export function WorkspaceUpdateProvider({
     monitors: new Set(),
     incidents: new Set(),
   });
-  const context = useMemo<UpdateContextValue>(
-    () => ({
-      subscribe(resources, listener) {
+  const [connected, setConnected] = useState(false);
+  const [visible, setVisible] = useState(true);
+  const subscribe = useCallback(
+    (resources: readonly UpdateResource[], listener: Listener) => {
+      for (const resource of resources)
+        listeners.current[resource].add(listener);
+      return () => {
         for (const resource of resources)
-          listeners.current[resource].add(listener);
-        return () => {
-          for (const resource of resources)
-            listeners.current[resource].delete(listener);
-        };
-      },
-    }),
+          listeners.current[resource].delete(listener);
+      };
+    },
     [],
+  );
+  const context = useMemo<UpdateContextValue>(
+    () => ({ connected, visible, subscribe }),
+    [connected, subscribe, visible],
   );
 
   useEffect(() => {
+    const visibilityChanged = () => {
+      const nextVisible = document.visibilityState === "visible";
+      setVisible(nextVisible);
+      if (!nextVisible) setConnected(false);
+    };
+    document.addEventListener("visibilitychange", visibilityChanged);
+    void Promise.resolve().then(visibilityChanged);
+    return () =>
+      document.removeEventListener("visibilitychange", visibilityChanged);
+  }, []);
+
+  useEffect(() => {
+    if (!visible) return;
+    void Promise.resolve().then(() => setConnected(false));
     const source = new EventSource(
       `/api/v1/workspaces/${workspaceId}/updates`,
       { withCredentials: true },
     );
     const refreshAll = () => {
+      setConnected(true);
       const unique = new Set([
         ...listeners.current.monitors,
         ...listeners.current.incidents,
@@ -71,14 +94,17 @@ export function WorkspaceUpdateProvider({
         // Invalid hints are ignored; reconnect and polling refresh canonical state.
       }
     };
+    const disconnected = () => setConnected(false);
     source.addEventListener("ready", refreshAll);
     source.addEventListener("update", update);
+    source.addEventListener("error", disconnected);
     return () => {
       source.removeEventListener("ready", refreshAll);
       source.removeEventListener("update", update);
+      source.removeEventListener("error", disconnected);
       source.close();
     };
-  }, [workspaceId]);
+  }, [visible, workspaceId]);
 
   return (
     <UpdateContext.Provider value={context}>{children}</UpdateContext.Provider>
@@ -100,4 +126,13 @@ export function useWorkspaceUpdates(
     const selected = resourceKey.split(",") as UpdateResource[];
     return context.subscribe(selected, () => listenerRef.current());
   }, [context, resourceKey]);
+  useEffect(() => {
+    if (!context || context.connected || !context.visible) return;
+    void Promise.resolve().then(() => listenerRef.current());
+    const fallback = globalThis.setInterval(
+      () => listenerRef.current(),
+      15_000,
+    );
+    return () => globalThis.clearInterval(fallback);
+  }, [context]);
 }

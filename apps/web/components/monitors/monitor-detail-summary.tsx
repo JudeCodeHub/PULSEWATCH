@@ -76,8 +76,6 @@ export function MonitorDetailSummary({
   }, [monitorId, workspaceId]);
   useEffect(() => {
     void Promise.resolve().then(load);
-    const timer = globalThis.setInterval(() => void load(), 15_000);
-    return () => globalThis.clearInterval(timer);
   }, [load]);
   useWorkspaceUpdates(["monitors"], load);
   if (!monitor && !error) return <Feedback>Loading monitor…</Feedback>;

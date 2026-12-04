@@ -87,8 +87,6 @@ export function WorkspaceDashboard({ workspaceId }: { workspaceId: string }) {
 
   useEffect(() => {
     void Promise.resolve().then(load);
-    const timer = globalThis.setInterval(() => void load(), 15_000);
-    return () => globalThis.clearInterval(timer);
   }, [load]);
   useWorkspaceUpdates(["monitors", "incidents"], load);
 
