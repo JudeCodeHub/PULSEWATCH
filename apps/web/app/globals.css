@@ -603,6 +603,15 @@ section p {
   flex-wrap: wrap;
   gap: 0.75rem;
 }
+.incident-list-layout {
+  display: grid;
+  gap: 1rem;
+}
+.incident-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
 .observations-section {
   display: grid;
   gap: 1rem;
