@@ -99,6 +99,9 @@ export function WorkspaceDashboard({ workspaceId }: { workspaceId: string }) {
     (monitor) =>
       monitor.enabled && !monitor.state?.lastResultAt && !isStale(monitor, now),
   );
+  const monitorsById = new Map(
+    monitors.map((monitor) => [monitor.id, monitor]),
+  );
 
   return (
     <div className="dashboard-layout">
@@ -170,25 +173,42 @@ export function WorkspaceDashboard({ workspaceId }: { workspaceId: string }) {
           <p>No active incidents.</p>
         ) : (
           <ul className="dashboard-incidents">
-            {incidents.map((incident) => (
-              <li key={incident.id}>
-                <div>
-                  <strong>{incident.monitorName}</strong>
-                  <span>
-                    Detected{" "}
-                    {new Intl.DateTimeFormat(undefined, {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    }).format(new Date(incident.detectedAt))}
-                  </span>
-                </div>
-                <Link
-                  href={`/workspaces/${workspaceId}/incidents/${incident.id}`}
-                >
-                  View incident
-                </Link>
-              </li>
-            ))}
+            {incidents.map((incident) => {
+              const affectedMonitor = monitorsById.get(incident.monitorId);
+              const monitoringHealth = affectedMonitor
+                ? currentHealth(affectedMonitor, now)
+                : "unknown";
+              return (
+                <li key={incident.id}>
+                  <div>
+                    <strong>{incident.monitorName}</strong>
+                    <span>
+                      Detected{" "}
+                      {new Intl.DateTimeFormat(undefined, {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      }).format(new Date(incident.detectedAt))}
+                    </span>
+                    <span
+                      className={
+                        monitoringHealth === "unknown"
+                          ? "incident-monitoring-warning"
+                          : undefined
+                      }
+                    >
+                      {monitoringHealth === "unknown"
+                        ? "Incident active · current monitoring unknown"
+                        : `Incident active · current monitoring ${monitoringHealth}`}
+                    </span>
+                  </div>
+                  <Link
+                    href={`/workspaces/${workspaceId}/incidents/${incident.id}`}
+                  >
+                    View incident
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
