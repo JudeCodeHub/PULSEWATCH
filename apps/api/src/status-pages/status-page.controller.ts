@@ -1,0 +1,91 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Headers,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Req,
+  UseGuards,
+} from "@nestjs/common";
+import { ApiOperation, ApiTags } from "@nestjs/swagger";
+import { SessionGuard } from "../auth/session.guard.js";
+import { getOrCreateRequestId } from "../common/request-id.js";
+import {
+  WorkspaceGuard,
+  type WorkspaceRequest,
+} from "../workspaces/workspace.guard.js";
+import {
+  RequireWorkspacePermission,
+  WorkspacePermission,
+  WorkspacePermissionGuard,
+} from "../workspaces/workspace-permission.guard.js";
+// Runtime imports are required for Nest metadata.
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { CreateStatusPageDto, UpdateStatusPageDto } from "./status-page.dto.js";
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { StatusPageService } from "./status-page.service.js";
+
+@ApiTags("Status pages")
+@Controller("workspaces/:workspaceId/status-pages")
+@UseGuards(SessionGuard, WorkspaceGuard, WorkspacePermissionGuard)
+export class StatusPageController {
+  constructor(private readonly statusPages: StatusPageService) {}
+
+  @Post()
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_CONFIGURATION)
+  @ApiOperation({ summary: "Create a status page" })
+  create(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Body() input: CreateStatusPageDto,
+    @Req() request: WorkspaceRequest,
+  ) {
+    return this.statusPages.create(
+      workspaceId,
+      request.session!.userId,
+      input,
+      getOrCreateRequestId(request),
+    );
+  }
+
+  @Get()
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_CONFIGURATION)
+  @ApiOperation({ summary: "List status pages" })
+  list(@Param("workspaceId", new ParseUUIDPipe()) workspaceId: string) {
+    return this.statusPages.list(workspaceId);
+  }
+
+  @Patch(":pageId")
+  @RequireWorkspacePermission(WorkspacePermission.MANAGE_CONFIGURATION)
+  @ApiOperation({ summary: "Edit a status page" })
+  update(
+    @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
+    @Param("pageId", new ParseUUIDPipe()) pageId: string,
+    @Headers("if-match") ifMatch: string | undefined,
+    @Body() input: UpdateStatusPageDto,
+    @Req() request: WorkspaceRequest,
+  ) {
+    return this.statusPages.update(
+      workspaceId,
+      pageId,
+      request.session!.userId,
+      parseStatusPageVersion(ifMatch),
+      input,
+      getOrCreateRequestId(request),
+    );
+  }
+}
+
+export function parseStatusPageVersion(value: string | undefined): number {
+  const match = /^"([1-9]\d*)"$/u.exec(value ?? "");
+  if (!match) {
+    throw new BadRequestException({
+      code: "INVALID_IF_MATCH",
+      message: "If-Match must contain the quoted status page version.",
+    });
+  }
+  return Number(match[1]);
+}
