@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { PRODUCT_NAME } from "@pulsewatch/config";
 import { SignOutButton } from "./auth/sign-out-button";
+import { MonitoringDelayBanner } from "./monitoring-delay-banner";
 import { WorkspaceSwitcher } from "./workspace/workspace-switcher";
 
 export type WorkspaceRole = "OWNER" | "ADMIN" | "MEMBER" | "VIEWER";
@@ -113,6 +114,7 @@ export function AppShell({
         <WorkspaceNavigation workspace={workspace} />
       </aside>
       <main id="main-content" className="app-content" tabIndex={-1}>
+        <MonitoringDelayBanner />
         {children}
       </main>
     </div>
