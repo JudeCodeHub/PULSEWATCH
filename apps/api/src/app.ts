@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { RequestMethod } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { API_PREFIX } from "@pulsewatch/config";
 import { AppModule } from "./app.module.js";
@@ -18,16 +19,33 @@ export interface CreateAppOptions {
   logger?: StructuredLogger;
 }
 
+const HEALTH_CHECK_PATHS = new Set(["/health/live", "/health/ready"]);
+
 export async function createApp(options: CreateAppOptions = {}) {
   const logger = options.logger ?? new StructuredLogger();
   const app = await NestFactory.create(AppModule, { logger });
   app.use(requestIdMiddleware);
-  app.use(app.get(RequestThrottleService).middleware());
+  const throttle = app.get(RequestThrottleService).middleware();
+  app.use(
+    (
+      request: Parameters<typeof throttle>[0] & { path: string },
+      response: Parameters<typeof throttle>[1],
+      next: () => void,
+    ) =>
+      HEALTH_CHECK_PATHS.has(request.path)
+        ? next()
+        : throttle(request, response, next),
+  );
   app.use(createCsrfOriginMiddleware(configuredWebOrigin()));
   app.use(createRequestLoggingMiddleware(logger));
   app.useGlobalPipes(createApiValidationPipe());
   app.useGlobalFilters(new ApiExceptionFilter());
-  app.setGlobalPrefix(API_PREFIX);
+  app.setGlobalPrefix(API_PREFIX, {
+    exclude: [
+      { path: "health/live", method: RequestMethod.GET },
+      { path: "health/ready", method: RequestMethod.GET },
+    ],
+  });
   configureOpenApi(app);
   return app;
 }
