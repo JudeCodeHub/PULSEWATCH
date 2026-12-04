@@ -14,7 +14,7 @@ export async function runOutboxDispatchRole(options: {
     pendingCount: number;
     dueCount: number;
     oldestAgeMs: number;
-  }) => void;
+  }) => void | Promise<void>;
 }): Promise<void> {
   await pollRunOutbox({
     signal: options.signal,

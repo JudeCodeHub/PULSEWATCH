@@ -9,6 +9,11 @@ import {
   createProbeQueue,
 } from "./bullmq-dispatch.js";
 import { runOutboxDispatchRole } from "./outbox-process.js";
+import {
+  QUEUE_OUTBOX_HOUSEKEEPING_POLL_INTERVAL_MS,
+  cleanProbeQueue,
+  retainOutboxEvents,
+} from "./queue-outbox-housekeeping.js";
 
 async function bootstrap() {
   try {
@@ -32,13 +37,24 @@ async function bootstrap() {
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   await database.$connect();
+  let lastHousekeepingRunAt = 0;
   try {
     await runOutboxDispatchRole({
       database,
       deliver: createBullMqRunDelivery(queue),
       signal: controller.signal,
-      observe: (metrics) =>
-        console.info(JSON.stringify({ event: "outbox.backlog", ...metrics })),
+      observe: async (metrics) => {
+        console.info(JSON.stringify({ event: "outbox.backlog", ...metrics }));
+        const now = Date.now();
+        if (
+          now - lastHousekeepingRunAt >=
+          QUEUE_OUTBOX_HOUSEKEEPING_POLL_INTERVAL_MS
+        ) {
+          lastHousekeepingRunAt = now;
+          await retainOutboxEvents(database);
+          await cleanProbeQueue(queue);
+        }
+      },
     });
   } finally {
     process.off("SIGINT", stop);
