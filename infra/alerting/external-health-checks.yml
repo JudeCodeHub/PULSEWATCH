@@ -1,0 +1,55 @@
+# Independent, external platform health checks (PW-206).
+#
+# These checks must run OUTSIDE PulseWatch's own infrastructure: a
+# third-party synthetic-monitoring provider (e.g. UptimeRobot, Pingdom,
+# Better Uptime, Healthchecks.io) or an external cron/CI runner with no
+# dependency on this platform's Postgres, Redis, outbox, or
+# notification-worker pipeline. If the platform's own queue/outbox is
+# what's broken, a check that alerts through that same queue cannot be
+# trusted to report it. Alert delivery below (email/SMS/webhook) must be
+# the provider's own, not PulseWatch's `apps/notification-worker`.
+#
+# This file is the checked-in source of truth for provisioning that
+# external provider; it is not consumed by any process in this repo.
+checks:
+  - name: pulsewatch-api-liveness
+    method: GET
+    url: https://api.pulsewatch.invalid/health/live
+    expected_status: 200
+    interval_seconds: 60
+    timeout_seconds: 10
+    # No dependency on Postgres/Redis: catches process-down/crash-loop
+    # even when the database itself is reachable.
+    failure_threshold_consecutive: 2
+    alert_on:
+      - platform_down
+
+  - name: pulsewatch-api-readiness
+    method: GET
+    url: https://api.pulsewatch.invalid/health/ready
+    expected_status: 200
+    interval_seconds: 60
+    timeout_seconds: 10
+    # Depends on Postgres reachability (see apps/api/src/health/health.controller.ts);
+    # distinguishes "process up, DB unreachable" from full platform outage.
+    failure_threshold_consecutive: 3
+    alert_on:
+      - database_unavailable
+
+  - name: pulsewatch-web-reachability
+    method: GET
+    url: https://app.pulsewatch.invalid/
+    expected_status: 200
+    interval_seconds: 120
+    timeout_seconds: 10
+    failure_threshold_consecutive: 2
+    alert_on:
+      - platform_down
+
+alert_channels:
+  # Configured directly in the external provider's dashboard, not routed
+  # through PulseWatch. Kept here only as the documented intent.
+  - type: email
+    description: On-call distribution list, provider-managed delivery.
+  - type: sms
+    description: Provider-managed SMS/voice escalation for repeated failures.
