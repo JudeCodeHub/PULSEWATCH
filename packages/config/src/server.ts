@@ -74,6 +74,10 @@ export function readApiEnvironment(env: Environment) {
   if (redis && !/^\/(?:\d+)?$|^$/.test(redis.pathname)) {
     issues.push("REDIS_URL database must be a nonnegative integer");
   }
+  const metricsTokenValue = env.METRICS_TOKEN;
+  if (metricsTokenValue !== undefined && metricsTokenValue.trim().length < 16) {
+    issues.push("METRICS_TOKEN must be at least 16 characters when set");
+  }
   if (issues.length) throw new EnvironmentValidationError(issues);
 
   return Object.freeze({
@@ -82,6 +86,7 @@ export function readApiEnvironment(env: Environment) {
     port,
     databaseUrl: database!.href,
     redisUrl: redis!.href,
+    metricsToken: metricsTokenValue?.trim() || undefined,
   });
 }
 
