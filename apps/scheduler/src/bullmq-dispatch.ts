@@ -25,6 +25,12 @@ export interface ProbeQueue {
     | null
     | undefined
   >;
+  clean(
+    grace: number,
+    limit: number,
+    type: "completed" | "failed",
+  ): Promise<string[]>;
+  trimEvents(maxLength: number): Promise<number>;
   close(): Promise<void>;
 }
 
