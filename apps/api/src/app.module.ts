@@ -9,6 +9,7 @@ import { MaintenanceModule } from "./maintenance/maintenance.module.js";
 import { AlertDestinationModule } from "./alerts/alert-destination.module.js";
 import { MetricsModule } from "./metrics/metrics.module.js";
 import { WorkspaceUpdateModule } from "./workspace-updates/workspace-update.module.js";
+import { StatusPageModule } from "./status-pages/status-page.module.js";
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { WorkspaceUpdateModule } from "./workspace-updates/workspace-update.modu
     AlertDestinationModule,
     MetricsModule,
     WorkspaceUpdateModule,
+    StatusPageModule,
   ],
   controllers: [AppController, ExamplesController],
 })
