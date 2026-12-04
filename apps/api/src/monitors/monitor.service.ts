@@ -6,7 +6,11 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { WorkspaceRole, type Prisma } from "@pulsewatch/database";
+import {
+  publishWorkspaceUpdateHint,
+  WorkspaceRole,
+  type Prisma,
+} from "@pulsewatch/database";
 import { appendAuditEvent } from "../audit/audit-event.js";
 // Runtime import is required for Nest dependency injection.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
@@ -227,6 +231,11 @@ export class MonitorService {
           },
         });
       }
+      await publishWorkspaceUpdateHint(transaction, {
+        workspaceId,
+        resource: "monitors",
+        resourceId: monitorId,
+      });
       return response;
     });
   }
@@ -507,6 +516,11 @@ export class MonitorService {
         changedFields,
         requestId,
       });
+      await publishWorkspaceUpdateHint(transaction, {
+        workspaceId,
+        resource: "monitors",
+        resourceId: monitorId,
+      });
       return transaction.monitor.findUniqueOrThrow({
         where: { id: monitorId },
         select: {
@@ -610,6 +624,11 @@ export class MonitorService {
         changedFields: ["enabled", "nextDueAt", "generation"],
         requestId,
       });
+      await publishWorkspaceUpdateHint(transaction, {
+        workspaceId,
+        resource: "monitors",
+        resourceId: monitorId,
+      });
       return transaction.monitor.findUniqueOrThrow({
         where: { id: monitorId },
         select: {
@@ -698,6 +717,11 @@ export class MonitorService {
           "generation",
         ],
         requestId,
+      });
+      await publishWorkspaceUpdateHint(transaction, {
+        workspaceId,
+        resource: "monitors",
+        resourceId: monitorId,
       });
     });
   }
