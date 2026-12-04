@@ -24,6 +24,31 @@ interface PublicPage {
   components: PublicComponent[];
 }
 
+type PublicIncidentUpdateType =
+  "OPENED" | "ACKNOWLEDGED" | "UPDATE" | "RECOVERY_STARTED" | "RESOLVED";
+
+const UPDATE_TYPE_LABEL: Record<PublicIncidentUpdateType, string> = {
+  OPENED: "Opened",
+  ACKNOWLEDGED: "Acknowledged",
+  UPDATE: "Update",
+  RECOVERY_STARTED: "Recovering",
+  RESOLVED: "Resolved",
+};
+
+interface PublicIncidentUpdate {
+  type: PublicIncidentUpdateType;
+  text: string | null;
+  createdAt: string;
+}
+
+interface PublicIncident {
+  id: string;
+  title: string;
+  startedAt: string;
+  resolvedAt: string | null;
+  updates: PublicIncidentUpdate[];
+}
+
 function errorMessage(cause: unknown, fallback: string) {
   if (cause instanceof ApiError && cause.status === 404) {
     return "This status page could not be found.";
@@ -42,13 +67,19 @@ function formatInstant(value: string) {
 
 export function PublicStatusPage({ slug }: { slug: string }) {
   const [page, setPage] = useState<PublicPage>();
+  const [incidents, setIncidents] = useState<PublicIncident[]>([]);
   const [error, setError] = useState<string>();
 
   const load = useCallback(async () => {
     try {
-      setPage(
-        await apiRequest<PublicPage>(`/api/v1/public/status-pages/${slug}`),
-      );
+      const [pageResult, incidentsResult] = await Promise.all([
+        apiRequest<PublicPage>(`/api/v1/public/status-pages/${slug}`),
+        apiRequest<PublicIncident[]>(
+          `/api/v1/public/status-pages/${slug}/incidents`,
+        ),
+      ]);
+      setPage(pageResult);
+      setIncidents(incidentsResult);
       setError(undefined);
     } catch (cause) {
       setError(errorMessage(cause, "This status page could not be loaded."));
@@ -114,6 +145,43 @@ export function PublicStatusPage({ slug }: { slug: string }) {
           ))}
         </ul>
       )}
+
+      <section
+        className="public-status-incidents"
+        aria-labelledby="public-status-incidents-heading"
+      >
+        <h2 id="public-status-incidents-heading">Incident history</h2>
+        {!incidents.length ? (
+          <Feedback>No incidents have been published.</Feedback>
+        ) : (
+          <ul>
+            {incidents.map((incident) => (
+              <li key={incident.id} className="public-status-incident">
+                <h3>{incident.title}</h3>
+                <p className="public-status-incident-meta">
+                  Started {formatInstant(incident.startedAt)}
+                  {incident.resolvedAt
+                    ? ` · Resolved ${formatInstant(incident.resolvedAt)}`
+                    : " · Ongoing"}
+                </p>
+                <ol className="public-status-incident-updates">
+                  {incident.updates.map((update, index) => (
+                    <li key={index}>
+                      <span className="public-status-incident-update-type">
+                        {UPDATE_TYPE_LABEL[update.type]}
+                      </span>{" "}
+                      <span className="public-status-incident-update-time">
+                        {formatInstant(update.createdAt)}
+                      </span>
+                      {update.text && <p>{update.text}</p>}
+                    </li>
+                  ))}
+                </ol>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </main>
   );
 }
