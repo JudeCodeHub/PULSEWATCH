@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, apiRequest } from "../../lib/api-client";
-import { Button, Feedback } from "../ui";
+import { Button, Feedback, Field } from "../ui";
 
 const STATUS_PAGE_QUOTA = 3;
+const STATUS_PAGE_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 interface StatusPageComponent {
   id: string;
@@ -23,6 +24,14 @@ interface StatusPage {
   components: StatusPageComponent[];
 }
 
+interface Draft {
+  title: string;
+  description: string;
+  slug: string;
+}
+
+const emptyDraft: Draft = { title: "", description: "", slug: "" };
+
 function errorMessage(cause: unknown, fallback: string) {
   return cause instanceof ApiError || cause instanceof Error
     ? cause.message
@@ -31,6 +40,10 @@ function errorMessage(cause: unknown, fallback: string) {
 
 export function StatusPageAdminList({ workspaceId }: { workspaceId: string }) {
   const [pages, setPages] = useState<StatusPage[]>();
+  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [editingId, setEditingId] = useState<string>();
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof Draft, string>>>({});
+  const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState<string>();
   const [message, setMessage] = useState<string>();
   const [error, setError] = useState<string>();
@@ -48,6 +61,94 @@ export function StatusPageAdminList({ workspaceId }: { workspaceId: string }) {
   }, [base]);
 
   useEffect(() => void Promise.resolve().then(load), [load]);
+
+  function beginCreate() {
+    setEditingId(undefined);
+    setDraft(emptyDraft);
+    setFieldErrors({});
+  }
+
+  function beginEdit(page: StatusPage) {
+    setEditingId(page.id);
+    setDraft({
+      title: page.title,
+      description: page.description,
+      slug: page.slug,
+    });
+    setFieldErrors({});
+    setMessage(undefined);
+    setError(undefined);
+  }
+
+  function validate(): boolean {
+    const errors: Partial<Record<keyof Draft, string>> = {};
+    const title = draft.title.trim();
+    if (!title) errors.title = "Title is required.";
+    else if (title.length > 100)
+      errors.title = "Title must be 100 characters or fewer.";
+    if (draft.description.length > 2000)
+      errors.description = "Description must be 2000 characters or fewer.";
+    const slug = draft.slug.trim().toLowerCase();
+    if (!slug) errors.slug = "Slug is required.";
+    else if (slug.length > 63)
+      errors.slug = "Slug must be 63 characters or fewer.";
+    else if (!STATUS_PAGE_SLUG_PATTERN.test(slug))
+      errors.slug =
+        "Use lowercase letters and numbers, with single hyphens between words.";
+    setFieldErrors(errors);
+    return Object.keys(errors).length === 0;
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!validate()) return;
+    if (!editingId && (pages?.length ?? 0) >= STATUS_PAGE_QUOTA) {
+      setError(`A workspace can have at most ${STATUS_PAGE_QUOTA} status pages.`);
+      return;
+    }
+    const current = editingId
+      ? pages?.find((page) => page.id === editingId)
+      : undefined;
+    try {
+      setSaving(true);
+      setError(undefined);
+      const body = {
+        title: draft.title.trim(),
+        description: draft.description.trim(),
+        slug: draft.slug.trim().toLowerCase(),
+      };
+      if (editingId && current) {
+        await apiRequest(`${base}/${editingId}`, {
+          method: "PATCH",
+          headers: { "If-Match": `"${current.version}"` },
+          body,
+        });
+      } else {
+        await apiRequest(base, { method: "POST", body });
+      }
+      setMessage(editingId ? "Status page updated." : "Status page created.");
+      beginCreate();
+      await load();
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.code === "STATUS_PAGE_SLUG_CONFLICT") {
+        setFieldErrors((current) => ({
+          ...current,
+          slug: "That slug is already in use.",
+        }));
+      } else if (
+        cause instanceof ApiError &&
+        cause.code === "STATUS_PAGE_VERSION_CONFLICT"
+      ) {
+        setError("This status page changed elsewhere; reload before editing.");
+      } else {
+        setError(errorMessage(cause, "Status page could not be saved."));
+      }
+      // Draft values are intentionally left in place so the admin does not
+      // have to retype the title/description/slug after a conflict.
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function unpublish(page: StatusPage) {
     try {
@@ -74,6 +175,7 @@ export function StatusPageAdminList({ workspaceId }: { workspaceId: string }) {
       await apiRequest(`${base}/${page.id}`, { method: "DELETE" });
       setMessage(`“${page.title}” deleted.`);
       setError(undefined);
+      if (editingId === page.id) beginCreate();
       await load();
     } catch (cause) {
       setError(errorMessage(cause, "Status page could not be deleted."));
@@ -85,6 +187,8 @@ export function StatusPageAdminList({ workspaceId }: { workspaceId: string }) {
   if (!pages && !error)
     return <Feedback>Loading status pages…</Feedback>;
 
+  const quotaReached = (pages?.length ?? 0) >= STATUS_PAGE_QUOTA;
+
   return (
     <div className="status-page-layout">
       {message && <Feedback tone="success">{message}</Feedback>}
@@ -93,6 +197,70 @@ export function StatusPageAdminList({ workspaceId }: { workspaceId: string }) {
       <p>
         {pages?.length ?? 0} of {STATUS_PAGE_QUOTA} status pages used.
       </p>
+
+      <section className="status-page-card" aria-labelledby="status-page-form-heading">
+        <h2 id="status-page-form-heading">
+          {editingId ? "Edit status page" : "Create status page"}
+        </h2>
+        {!editingId && quotaReached ? (
+          <Feedback>
+            The workspace quota of {STATUS_PAGE_QUOTA} status pages is reached.
+            Delete a page to create another.
+          </Feedback>
+        ) : (
+          <form className="status-page-form" onSubmit={save}>
+            <Field
+              label="Title"
+              maxLength={100}
+              required
+              value={draft.title}
+              onChange={(event) =>
+                setDraft((value) => ({ ...value, title: event.target.value }))
+              }
+              error={fieldErrors.title}
+            />
+            <label>
+              Public-safe description
+              <textarea
+                maxLength={2000}
+                value={draft.description}
+                onChange={(event) =>
+                  setDraft((value) => ({
+                    ...value,
+                    description: event.target.value,
+                  }))
+                }
+              />
+              {fieldErrors.description && (
+                <span className="ui-field__error" role="alert">
+                  {fieldErrors.description}
+                </span>
+              )}
+            </label>
+            <Field
+              label="Slug"
+              maxLength={63}
+              required
+              value={draft.slug}
+              onChange={(event) =>
+                setDraft((value) => ({ ...value, slug: event.target.value }))
+              }
+              hint="Lowercase letters, numbers, and single hyphens. Appears in the public URL."
+              error={fieldErrors.slug}
+            />
+            <div className="status-page-actions">
+              <Button type="submit" loading={saving}>
+                {editingId ? "Save changes" : "Create status page"}
+              </Button>
+              {editingId && (
+                <Button variant="secondary" onClick={beginCreate}>
+                  Cancel
+                </Button>
+              )}
+            </div>
+          </form>
+        )}
+      </section>
 
       {!pages?.length ? (
         <Feedback>No status pages created yet.</Feedback>
@@ -121,6 +289,13 @@ export function StatusPageAdminList({ workspaceId }: { workspaceId: string }) {
                     )}
                   </div>
                   <div className="status-page-actions">
+                    <Button
+                      variant="secondary"
+                      disabled={busy === page.id}
+                      onClick={() => beginEdit(page)}
+                    >
+                      Edit
+                    </Button>
                     {published && (
                       <Button
                         variant="secondary"
