@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, apiRequest } from "../../lib/api-client";
 import { Button, Feedback, Field } from "../ui";
 import { StatusPageComponentsEditor } from "./status-page-components-editor";
+import { StatusPagePublishPreview } from "./status-page-publish-preview";
 
 const STATUS_PAGE_QUOTA = 3;
 const STATUS_PAGE_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
@@ -50,6 +51,7 @@ export function StatusPageAdminList({ workspaceId }: { workspaceId: string }) {
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [editingId, setEditingId] = useState<string>();
   const [expandedId, setExpandedId] = useState<string>();
+  const [previewingId, setPreviewingId] = useState<string>();
   const [fieldErrors, setFieldErrors] = useState<
     Partial<Record<keyof Draft, string>>
   >({});
@@ -333,6 +335,13 @@ export function StatusPageAdminList({ workspaceId }: { workspaceId: string }) {
                         ? "Hide components"
                         : "Components"}
                     </Button>
+                    <Button
+                      variant="secondary"
+                      disabled={busy === page.id}
+                      onClick={() => setPreviewingId(page.id)}
+                    >
+                      {published ? "Preview" : "Preview & publish"}
+                    </Button>
                     {published && (
                       <Button
                         variant="secondary"
@@ -358,6 +367,21 @@ export function StatusPageAdminList({ workspaceId }: { workspaceId: string }) {
                     monitors={monitors}
                     onSaved={async () => {
                       setMessage("Status page components updated.");
+                      setError(undefined);
+                      await load();
+                    }}
+                  />
+                )}
+                {previewingId === page.id && (
+                  <StatusPagePublishPreview
+                    workspaceId={workspaceId}
+                    page={page}
+                    open
+                    onOpenChange={(nextOpen) => {
+                      if (!nextOpen) setPreviewingId(undefined);
+                    }}
+                    onPublished={async () => {
+                      setMessage(`“${page.title}” is now published.`);
                       setError(undefined);
                       await load();
                     }}
