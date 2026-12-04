@@ -890,6 +890,30 @@ section p {
   font: inherit;
   resize: vertical;
 }
+.incident-timeline li.incident-event-public {
+  border-left-color: #1f8a4c;
+}
+.incident-event-visibility {
+  color: #526760;
+  font-size: 0.875rem;
+}
+.incident-event-public .incident-event-visibility {
+  color: #1f8a4c;
+  font-weight: 700;
+}
+.incident-public-preview {
+  padding: 1rem;
+  border: 1px solid #c6d6d0;
+  border-radius: 0.5rem;
+  background: #f5f8f7;
+  display: grid;
+  gap: 0.5rem;
+}
+.incident-public-preview-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
 @media (max-width: 600px) {
   .incident-detail-heading {
     flex-direction: column;

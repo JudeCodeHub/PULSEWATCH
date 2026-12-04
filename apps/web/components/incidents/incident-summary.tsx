@@ -40,6 +40,9 @@ export function IncidentSummary({
   const [error, setError] = useState<string>();
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [publicText, setPublicText] = useState("");
+  const [previewedText, setPreviewedText] = useState<string>();
+  const [publishing, setPublishing] = useState(false);
   const load = useCallback(async () => {
     try {
       const [detail, workspace] = await Promise.all([
@@ -121,9 +124,56 @@ export function IncidentSummary({
     }
   }
 
+  async function previewPublicUpdate() {
+    if (!publicText.trim()) return;
+    try {
+      setBusy(true);
+      setError(undefined);
+      const result = await apiRequest<{ text: string }>(
+        `/api/v1/workspaces/${workspaceId}/incidents/${incidentId}/public-updates/preview`,
+        { method: "POST", body: { text: publicText } },
+      );
+      setPreviewedText(result.text);
+    } catch (cause) {
+      setError(
+        cause instanceof ApiError
+          ? cause.message
+          : "Public update could not be previewed.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmPublishUpdate() {
+    try {
+      setPublishing(true);
+      setError(undefined);
+      await apiRequest(
+        `/api/v1/workspaces/${workspaceId}/incidents/${incidentId}/public-updates`,
+        { method: "POST", body: { text: publicText } },
+      );
+      setMessage(
+        "Public update published to any status page showing this monitor.",
+      );
+      setPublicText("");
+      setPreviewedText(undefined);
+      await load();
+    } catch (cause) {
+      setError(
+        cause instanceof ApiError
+          ? cause.message
+          : "Public update could not be published.",
+      );
+    } finally {
+      setPublishing(false);
+    }
+  }
+
   if (!incident && !error) return <Feedback>Loading incident…</Feedback>;
   if (!incident) return <Feedback tone="error">{error}</Feedback>;
   const canManage = role !== "VIEWER";
+  const canPublish = role === "OWNER" || role === "ADMIN";
   return (
     <div className="incident-detail-layout">
       {message && <Feedback tone="success">{message}</Feedback>}
@@ -176,12 +226,21 @@ export function IncidentSummary({
         ) : (
           <ol className="incident-timeline">
             {incident.events.map((item) => (
-              <li key={item.id}>
+              <li
+                key={item.id}
+                className={
+                  item.visibility === "PUBLIC"
+                    ? "incident-event-public"
+                    : "incident-event-private"
+                }
+              >
                 <div>
                   <strong>{item.type.replaceAll("_", " ")}</strong>
-                  <span>
+                  <span className="incident-event-visibility">
                     {new Date(item.createdAt).toLocaleString()} ·{" "}
-                    {item.visibility === "PRIVATE" ? "Team only" : "Public"}
+                    {item.visibility === "PRIVATE"
+                      ? "Team only"
+                      : "Published publicly"}
                   </span>
                 </div>
                 {item.text && <p>{item.text}</p>}
@@ -218,6 +277,60 @@ export function IncidentSummary({
           Viewer access is read-only. A workspace member, admin, or owner can
           acknowledge and add private updates.
         </Feedback>
+      )}
+      {canPublish && (
+        <section aria-labelledby="incident-public-update">
+          <h2 id="incident-public-update">Publish a customer-facing update</h2>
+          <p>
+            Unlike the private team update above, this text becomes visible to
+            anyone viewing a public status page that includes this monitor, with
+            no sign-in required. Unpublishing that status page (from Status
+            pages) immediately hides all of its incident history, including this
+            update.
+          </p>
+          <label htmlFor="incident-public-update-text">
+            Customer-facing update text
+          </label>
+          <textarea
+            id="incident-public-update-text"
+            value={publicText}
+            onChange={(event) => {
+              setPublicText(event.target.value);
+              setPreviewedText(undefined);
+            }}
+            minLength={1}
+            maxLength={2000}
+            rows={4}
+            disabled={busy || publishing}
+          />
+          {previewedText === undefined ? (
+            <Button
+              variant="secondary"
+              loading={busy}
+              disabled={!publicText.trim()}
+              onClick={previewPublicUpdate}
+            >
+              Preview public update
+            </Button>
+          ) : (
+            <div className="incident-public-preview">
+              <p className="eyebrow">Exactly what visitors will see</p>
+              <p>{previewedText}</p>
+              <div className="incident-public-preview-actions">
+                <Button loading={publishing} onClick={confirmPublishUpdate}>
+                  Confirm and publish
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={publishing}
+                  onClick={() => setPreviewedText(undefined)}
+                >
+                  Edit text
+                </Button>
+              </div>
+            </div>
+          )}
+        </section>
       )}
     </div>
   );
