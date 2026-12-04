@@ -68,6 +68,7 @@ export class IncidentController {
       workspaceId,
       incidentId,
       request.session!.userId,
+      getOrCreateRequestId(request),
     );
   }
 
@@ -85,6 +86,7 @@ export class IncidentController {
       incidentId,
       request.session!.userId,
       input.text,
+      getOrCreateRequestId(request),
     );
   }
 
