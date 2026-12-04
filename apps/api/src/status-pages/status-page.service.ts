@@ -479,18 +479,19 @@ export class StatusPageService {
       states.map((state) => [state.monitorId, state]),
     );
 
-    const activeMaintenance = await this.database.db.maintenanceMonitor.findMany({
-      where: {
-        workspaceId,
-        monitorId: { in: monitorIds },
-        maintenance: {
-          cancelledAt: null,
-          startsAt: { lte: now },
-          endsAt: { gt: now },
+    const activeMaintenance =
+      await this.database.db.maintenanceMonitor.findMany({
+        where: {
+          workspaceId,
+          monitorId: { in: monitorIds },
+          maintenance: {
+            cancelledAt: null,
+            startsAt: { lte: now },
+            endsAt: { gt: now },
+          },
         },
-      },
-      select: { monitorId: true },
-    });
+        select: { monitorId: true },
+      });
     const monitorsInMaintenance = new Set(
       activeMaintenance.map((entry) => entry.monitorId),
     );

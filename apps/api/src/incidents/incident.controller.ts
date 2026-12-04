@@ -90,7 +90,9 @@ export class IncidentController {
 
   @Post(":incidentId/public-updates/preview")
   @RequireWorkspacePermission(WorkspacePermission.MANAGE_CONFIGURATION)
-  @ApiOperation({ summary: "Preview a public incident update before publishing" })
+  @ApiOperation({
+    summary: "Preview a public incident update before publishing",
+  })
   previewPublicUpdate(
     @Param("workspaceId", new ParseUUIDPipe()) workspaceId: string,
     @Param("incidentId", new ParseUUIDPipe()) incidentId: string,

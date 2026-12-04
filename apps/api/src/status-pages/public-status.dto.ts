@@ -76,11 +76,7 @@ export function buildPublicStatusPageDto(
 }
 
 export type PublicIncidentUpdateType =
-  | "OPENED"
-  | "ACKNOWLEDGED"
-  | "UPDATE"
-  | "RECOVERY_STARTED"
-  | "RESOLVED";
+  "OPENED" | "ACKNOWLEDGED" | "UPDATE" | "RECOVERY_STARTED" | "RESOLVED";
 
 export interface PublicIncidentUpdateSource {
   type: PublicIncidentUpdateType;
@@ -124,7 +120,9 @@ export function buildPublicIncidentDto(
     startedAt: source.startedAt.toISOString(),
     resolvedAt: source.resolvedAt?.toISOString() ?? null,
     updates: [...source.updates]
-      .sort((left, right) => left.createdAt.getTime() - right.createdAt.getTime())
+      .sort(
+        (left, right) => left.createdAt.getTime() - right.createdAt.getTime(),
+      )
       .map((update) => ({
         type: update.type,
         text: update.text,

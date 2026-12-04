@@ -41,10 +41,7 @@ export class PublicStatusPageController {
   @Get(":slug")
   @Header("Cache-Control", PUBLIC_CACHE_CONTROL)
   @ApiOperation({ summary: "Read a published public status page" })
-  async getPage(
-    @Param("slug") slug: string,
-    @Req() request: PublicRequest,
-  ) {
+  async getPage(@Param("slug") slug: string, @Req() request: PublicRequest) {
     await this.enforceLimit(request);
     return this.statusPages.getPublished(slug);
   }
