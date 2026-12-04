@@ -11,6 +11,7 @@ import { MetricsModule } from "./metrics/metrics.module.js";
 import { WorkspaceUpdateModule } from "./workspace-updates/workspace-update.module.js";
 import { StatusPageModule } from "./status-pages/status-page.module.js";
 import { AuditLogModule } from "./audit/audit-log.module.js";
+import { HealthModule } from "./health/health.module.js";
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { AuditLogModule } from "./audit/audit-log.module.js";
     WorkspaceUpdateModule,
     StatusPageModule,
     AuditLogModule,
+    HealthModule,
   ],
   controllers: [AppController, ExamplesController],
 })
