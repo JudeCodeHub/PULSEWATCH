@@ -8,6 +8,10 @@ import {
   RAW_CHECK_RETENTION_POLL_INTERVAL_MS,
   retainRawChecks,
 } from "./raw-check-retention.js";
+import {
+  HISTORICAL_RETENTION_POLL_INTERVAL_MS,
+  retainHistoricalRecords,
+} from "./historical-retention.js";
 
 async function bootstrap() {
   try {
@@ -24,6 +28,7 @@ async function bootstrap() {
     }
   }
   let lastRetentionRunAt = 0;
+  let lastHistoricalRetentionRunAt = 0;
   await runScheduler({
     environment: process.env,
     createDatabase: createDatabaseClient,
@@ -47,6 +52,13 @@ async function bootstrap() {
           ) {
             lastRetentionRunAt = now;
             await retainRawChecks(database, settings.batchSize);
+          }
+          if (
+            now - lastHistoricalRetentionRunAt >=
+            HISTORICAL_RETENTION_POLL_INTERVAL_MS
+          ) {
+            lastHistoricalRetentionRunAt = now;
+            await retainHistoricalRecords(database, settings.batchSize);
           }
         },
       }),
