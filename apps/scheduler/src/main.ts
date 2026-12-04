@@ -12,6 +12,10 @@ import {
   HISTORICAL_RETENTION_POLL_INTERVAL_MS,
   retainHistoricalRecords,
 } from "./historical-retention.js";
+import {
+  CREDENTIAL_RETENTION_POLL_INTERVAL_MS,
+  retainExpiredCredentials,
+} from "./credential-retention.js";
 
 async function bootstrap() {
   try {
@@ -29,6 +33,7 @@ async function bootstrap() {
   }
   let lastRetentionRunAt = 0;
   let lastHistoricalRetentionRunAt = 0;
+  let lastCredentialRetentionRunAt = 0;
   await runScheduler({
     environment: process.env,
     createDatabase: createDatabaseClient,
@@ -59,6 +64,13 @@ async function bootstrap() {
           ) {
             lastHistoricalRetentionRunAt = now;
             await retainHistoricalRecords(database, settings.batchSize);
+          }
+          if (
+            now - lastCredentialRetentionRunAt >=
+            CREDENTIAL_RETENTION_POLL_INTERVAL_MS
+          ) {
+            lastCredentialRetentionRunAt = now;
+            await retainExpiredCredentials(database, settings.batchSize);
           }
         },
       }),
