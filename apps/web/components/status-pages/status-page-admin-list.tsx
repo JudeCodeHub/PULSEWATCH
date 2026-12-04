@@ -3,9 +3,15 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, apiRequest } from "../../lib/api-client";
 import { Button, Feedback, Field } from "../ui";
+import { StatusPageComponentsEditor } from "./status-page-components-editor";
 
 const STATUS_PAGE_QUOTA = 3;
 const STATUS_PAGE_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+
+interface Monitor {
+  id: string;
+  name: string;
+}
 
 interface StatusPageComponent {
   id: string;
@@ -40,9 +46,13 @@ function errorMessage(cause: unknown, fallback: string) {
 
 export function StatusPageAdminList({ workspaceId }: { workspaceId: string }) {
   const [pages, setPages] = useState<StatusPage[]>();
+  const [monitors, setMonitors] = useState<Monitor[]>([]);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [editingId, setEditingId] = useState<string>();
-  const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof Draft, string>>>({});
+  const [expandedId, setExpandedId] = useState<string>();
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<keyof Draft, string>>
+  >({});
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState<string>();
   const [message, setMessage] = useState<string>();
@@ -52,13 +62,19 @@ export function StatusPageAdminList({ workspaceId }: { workspaceId: string }) {
 
   const load = useCallback(async () => {
     try {
-      const items = await apiRequest<StatusPage[]>(base);
+      const [items, monitorPage] = await Promise.all([
+        apiRequest<StatusPage[]>(base),
+        apiRequest<{ items: Monitor[] }>(
+          `/api/v1/workspaces/${workspaceId}/monitors?limit=100`,
+        ),
+      ]);
       setPages(items);
+      setMonitors(monitorPage.items);
       setError(undefined);
     } catch (cause) {
       setError(errorMessage(cause, "Status pages could not be loaded."));
     }
-  }, [base]);
+  }, [base, workspaceId]);
 
   useEffect(() => void Promise.resolve().then(load), [load]);
 
@@ -103,7 +119,9 @@ export function StatusPageAdminList({ workspaceId }: { workspaceId: string }) {
     event.preventDefault();
     if (!validate()) return;
     if (!editingId && (pages?.length ?? 0) >= STATUS_PAGE_QUOTA) {
-      setError(`A workspace can have at most ${STATUS_PAGE_QUOTA} status pages.`);
+      setError(
+        `A workspace can have at most ${STATUS_PAGE_QUOTA} status pages.`,
+      );
       return;
     }
     const current = editingId
@@ -130,7 +148,10 @@ export function StatusPageAdminList({ workspaceId }: { workspaceId: string }) {
       beginCreate();
       await load();
     } catch (cause) {
-      if (cause instanceof ApiError && cause.code === "STATUS_PAGE_SLUG_CONFLICT") {
+      if (
+        cause instanceof ApiError &&
+        cause.code === "STATUS_PAGE_SLUG_CONFLICT"
+      ) {
         setFieldErrors((current) => ({
           ...current,
           slug: "That slug is already in use.",
@@ -184,8 +205,7 @@ export function StatusPageAdminList({ workspaceId }: { workspaceId: string }) {
     }
   }
 
-  if (!pages && !error)
-    return <Feedback>Loading status pages…</Feedback>;
+  if (!pages && !error) return <Feedback>Loading status pages…</Feedback>;
 
   const quotaReached = (pages?.length ?? 0) >= STATUS_PAGE_QUOTA;
 
@@ -198,7 +218,10 @@ export function StatusPageAdminList({ workspaceId }: { workspaceId: string }) {
         {pages?.length ?? 0} of {STATUS_PAGE_QUOTA} status pages used.
       </p>
 
-      <section className="status-page-card" aria-labelledby="status-page-form-heading">
+      <section
+        className="status-page-card"
+        aria-labelledby="status-page-form-heading"
+      >
         <h2 id="status-page-form-heading">
           {editingId ? "Edit status page" : "Create status page"}
         </h2>
@@ -296,6 +319,20 @@ export function StatusPageAdminList({ workspaceId }: { workspaceId: string }) {
                     >
                       Edit
                     </Button>
+                    <Button
+                      variant="secondary"
+                      disabled={busy === page.id}
+                      aria-expanded={expandedId === page.id}
+                      onClick={() =>
+                        setExpandedId((current) =>
+                          current === page.id ? undefined : page.id,
+                        )
+                      }
+                    >
+                      {expandedId === page.id
+                        ? "Hide components"
+                        : "Components"}
+                    </Button>
                     {published && (
                       <Button
                         variant="secondary"
@@ -314,6 +351,18 @@ export function StatusPageAdminList({ workspaceId }: { workspaceId: string }) {
                     </Button>
                   </div>
                 </div>
+                {expandedId === page.id && (
+                  <StatusPageComponentsEditor
+                    workspaceId={workspaceId}
+                    page={page}
+                    monitors={monitors}
+                    onSaved={async () => {
+                      setMessage("Status page components updated.");
+                      setError(undefined);
+                      await load();
+                    }}
+                  />
+                )}
               </li>
             );
           })}
