@@ -612,6 +612,75 @@ section p {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+.incident-detail-layout {
+  display: grid;
+  gap: 1.25rem;
+}
+.incident-detail-layout section {
+  margin-top: 0;
+}
+.incident-detail-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.incident-detail-heading h2 {
+  margin: 0.25rem 0 0;
+  font-size: 2rem;
+}
+.incident-milestones {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.75rem;
+}
+.incident-milestones div {
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: #f3f7f5;
+}
+.incident-milestones dt {
+  color: #526760;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.incident-milestones dd {
+  margin: 0.3rem 0 0;
+}
+.incident-timeline {
+  display: grid;
+  gap: 0;
+  padding-left: 1.5rem;
+}
+.incident-timeline li {
+  padding: 0 0 1.25rem 0.75rem;
+  border-left: 2px solid #9db4ac;
+}
+.incident-timeline li > div {
+  display: grid;
+  gap: 0.2rem;
+}
+.incident-timeline span {
+  color: #526760;
+  font-size: 0.875rem;
+}
+.incident-update-form {
+  display: grid;
+  gap: 0.75rem;
+}
+.incident-update-form textarea {
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid #819b92;
+  border-radius: 0.5rem;
+  font: inherit;
+  resize: vertical;
+}
+@media (max-width: 600px) {
+  .incident-detail-heading {
+    flex-direction: column;
+  }
+}
 .observations-section {
   display: grid;
   gap: 1rem;
