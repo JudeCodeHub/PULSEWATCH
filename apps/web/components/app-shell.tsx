@@ -29,6 +29,11 @@ const navigation: Array<{
     label: "Alert destinations",
     roles: ["OWNER", "ADMIN"],
   },
+  {
+    segment: "status-pages",
+    label: "Status pages",
+    roles: ["OWNER", "ADMIN"],
+  },
   { segment: "members", label: "Team" },
   { segment: "settings", label: "Settings", roles: ["OWNER", "ADMIN"] },
 ];

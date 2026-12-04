@@ -339,6 +339,37 @@
 .maintenance-list .is-cancelled {
   opacity: 0.7;
 }
+.status-page-layout {
+  display: grid;
+  gap: 1rem;
+}
+.status-page-list {
+  display: grid;
+  gap: 1rem;
+  padding: 0;
+  list-style: none;
+}
+.status-page-card {
+  padding: 1rem;
+  border: 1px solid #c6d6d0;
+  border-radius: 0.65rem;
+  background: #fff;
+}
+.status-page-heading,
+.status-page-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.status-page-heading h3,
+.status-page-heading p {
+  margin: 0 0 0.35rem;
+}
+.status-page-heading p {
+  color: #526760;
+}
 .mobile-navigation {
   display: none;
   position: relative;
