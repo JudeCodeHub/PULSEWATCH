@@ -18,6 +18,7 @@ interface PublicPage {
   publishedAt: string;
   state: PublicComponent["state"];
   dataFreshness: string;
+  region: string | null;
   components: PublicComponent[];
 }
 
@@ -126,7 +127,13 @@ export function StatusPagePublishPreview({
                 dateStyle: "medium",
                 timeStyle: "short",
               }).format(new Date(data.page.dataFreshness))}
+              {data.page.region ? ` · Region “${data.page.region}”` : ""}
             </p>
+            <Feedback>
+              Status reflects sampled checks from a single monitoring region;
+              brief monitoring gaps show as Unknown rather than as a successful
+              check.
+            </Feedback>
             {!data.page.components.length ? (
               <Feedback>No components selected yet.</Feedback>
             ) : (

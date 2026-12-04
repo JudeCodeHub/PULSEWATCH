@@ -280,6 +280,7 @@ export class StatusPageService {
       workspaceId,
       page.components,
     );
+    const region = await this.getMonitoringRegion(page.components);
     return {
       page: buildPublicStatusPageDto({
         slug: page.slug,
@@ -288,6 +289,7 @@ export class StatusPageService {
         publishedAt: page.publishedAt ?? now,
         state: overallState,
         dataFreshness: now,
+        region,
         components,
       }),
       incidents,
@@ -396,6 +398,7 @@ export class StatusPageService {
     const overallState = deriveOverallState(
       components.map((component) => component.state),
     );
+    const region = await this.getMonitoringRegion(page.components);
     return buildPublicStatusPageDto({
       slug: page.slug,
       title: page.title,
@@ -403,6 +406,7 @@ export class StatusPageService {
       publishedAt: page.publishedAt,
       state: overallState,
       dataFreshness: now,
+      region,
       components,
     });
   }
@@ -467,6 +471,23 @@ export class StatusPageService {
         updates: incident.events,
       }),
     );
+  }
+
+  /**
+   * Release 1 is single-region monitoring; rather than claim a region per
+   * component, disclose the probe region behind the page's most recent
+   * observation so visitors know what "monitored from" means here.
+   */
+  private async getMonitoringRegion(
+    components: readonly { monitorId: string }[],
+  ): Promise<string | null> {
+    if (components.length === 0) return null;
+    const latest = await this.database.db.checkResult.findFirst({
+      where: { monitorId: { in: components.map((c) => c.monitorId) } },
+      orderBy: { completedAt: "desc" },
+      select: { region: true },
+    });
+    return latest?.region ?? null;
   }
 
   private async buildComponentSources(

@@ -30,6 +30,7 @@ export interface PublicStatusPageSource {
   publishedAt: Date;
   state: PublicComponentState;
   dataFreshness: Date;
+  region: string | null;
   components: readonly PublicStatusComponentSource[];
 }
 
@@ -47,6 +48,7 @@ export interface PublicStatusPageDto {
   publishedAt: string;
   state: PublicComponentState;
   dataFreshness: string;
+  region: string | null;
   components: PublicStatusComponentDto[];
 }
 
@@ -64,6 +66,7 @@ export function buildPublicStatusPageDto(
     publishedAt: source.publishedAt.toISOString(),
     state: source.state,
     dataFreshness: source.dataFreshness.toISOString(),
+    region: source.region,
     components: [...source.components]
       .sort((left, right) => left.position - right.position)
       .map((component) => ({

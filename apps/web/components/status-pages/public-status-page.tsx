@@ -21,6 +21,7 @@ interface PublicPage {
   publishedAt: string;
   state: PublicComponentState;
   dataFreshness: string;
+  region: string | null;
   components: PublicComponent[];
 }
 
@@ -114,8 +115,13 @@ export function PublicStatusPage({ slug }: { slug: string }) {
           Overall status: <strong>{page.state}</strong>
         </p>
         <p className="public-status-freshness">
-          Data as of {formatInstant(page.dataFreshness)} (single-region
-          monitoring)
+          Data as of {formatInstant(page.dataFreshness)}
+          {page.region ? ` · Monitored from region “${page.region}”` : ""}
+        </p>
+        <p className="public-status-uncertainty">
+          Status is based on sampled checks from a single monitoring region,
+          refreshed at least every 15 seconds. A brief gap in monitoring shows
+          as Unknown rather than as a successful check.
         </p>
       </header>
 
