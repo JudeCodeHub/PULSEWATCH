@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, apiRequest } from "../../lib/api-client";
 import { Button, Feedback } from "../ui";
+import { useWorkspaceUpdates } from "../workspace/workspace-update-provider";
 
 interface MonitorSummary {
   id: string;
@@ -89,6 +90,7 @@ export function WorkspaceDashboard({ workspaceId }: { workspaceId: string }) {
     const timer = globalThis.setInterval(() => void load(), 15_000);
     return () => globalThis.clearInterval(timer);
   }, [load]);
+  useWorkspaceUpdates(["monitors", "incidents"], load);
 
   if (!loadedAt && !error) return <Feedback>Loading dashboard…</Feedback>;
   const counts = { healthy: 0, down: 0, unknown: 0, paused: 0 };

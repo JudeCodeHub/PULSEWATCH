@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, apiRequest } from "../../lib/api-client";
 import { Button, Feedback } from "../ui";
+import { useWorkspaceUpdates } from "../workspace/workspace-update-provider";
 
 type WorkspaceRole = "OWNER" | "ADMIN" | "MEMBER" | "VIEWER";
 interface IncidentEvent {
@@ -63,6 +64,7 @@ export function IncidentSummary({
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
+  useWorkspaceUpdates(["incidents"], load);
 
   async function acknowledge() {
     if (
