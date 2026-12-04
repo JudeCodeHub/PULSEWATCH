@@ -10,6 +10,7 @@ import { AlertDestinationModule } from "./alerts/alert-destination.module.js";
 import { MetricsModule } from "./metrics/metrics.module.js";
 import { WorkspaceUpdateModule } from "./workspace-updates/workspace-update.module.js";
 import { StatusPageModule } from "./status-pages/status-page.module.js";
+import { AuditLogModule } from "./audit/audit-log.module.js";
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { StatusPageModule } from "./status-pages/status-page.module.js";
     MetricsModule,
     WorkspaceUpdateModule,
     StatusPageModule,
+    AuditLogModule,
   ],
   controllers: [AppController, ExamplesController],
 })

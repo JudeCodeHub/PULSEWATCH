@@ -1327,3 +1327,13 @@ section p {
     padding: 1.25rem 1rem;
   }
 }
+.audit-log-layout {
+  display: grid;
+  gap: 1rem;
+}
+.audit-log-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
