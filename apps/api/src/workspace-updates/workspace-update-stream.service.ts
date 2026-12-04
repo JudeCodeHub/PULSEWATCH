@@ -11,7 +11,36 @@ import {
   type WorkspaceUpdateHint,
 } from "@pulsewatch/database";
 import { Client, type Notification } from "pg";
-import { Observable, Subject, filter, interval, map, merge } from "rxjs";
+import { Observable, Subject, filter } from "rxjs";
+// Runtime import is required for Nest dependency injection.
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { DatabaseService } from "../database/database.service.js";
+
+const LIVE_ACCESS_RECHECK_MS = 5_000;
+
+export async function hasLiveWorkspaceAccess(
+  database: Pick<DatabaseService["db"], "session">,
+  workspaceId: string,
+  sessionId: string,
+  userId: string,
+  now = new Date(),
+) {
+  const session = await database.session.findFirst({
+    where: {
+      id: sessionId,
+      userId,
+      revokedAt: null,
+      expiresAt: { gt: now },
+      user: {
+        memberships: {
+          some: { workspaceId, workspace: { deletingAt: null } },
+        },
+      },
+    },
+    select: { id: true },
+  });
+  return session !== null;
+}
 
 export function parseWorkspaceUpdateHint(
   payload: string | undefined,
@@ -45,6 +74,8 @@ export class WorkspaceUpdateStreamService
   private readonly hints = new Subject<WorkspaceUpdateHint>();
   private readonly logger = new Logger(WorkspaceUpdateStreamService.name);
 
+  constructor(private readonly database: DatabaseService) {}
+
   async onModuleInit() {
     const client = new Client({
       connectionString: readApiEnvironment(process.env).databaseUrl,
@@ -63,25 +94,49 @@ export class WorkspaceUpdateStreamService
     this.client = client;
   }
 
-  stream(workspaceId: string): Observable<MessageEvent> {
-    const updates = this.hints.pipe(
-      filter((hint) => hint.workspaceId === workspaceId),
-      map((hint) => ({ type: "update", data: hint }) satisfies MessageEvent),
-    );
-    const heartbeats = interval(15_000).pipe(
-      map(
-        () =>
-          ({ type: "heartbeat", data: { version: 1 } }) satisfies MessageEvent,
-      ),
-    );
-    return merge(
-      new Observable<MessageEvent>((subscriber) => {
-        subscriber.next({ type: "ready", data: { version: 1 } });
-        subscriber.complete();
-      }),
-      updates,
-      heartbeats,
-    );
+  stream(
+    workspaceId: string,
+    sessionId: string,
+    userId: string,
+  ): Observable<MessageEvent> {
+    return new Observable<MessageEvent>((subscriber) => {
+      let checkingAccess = false;
+      const updates = this.hints
+        .pipe(filter((hint) => hint.workspaceId === workspaceId))
+        .subscribe((hint) => subscriber.next({ type: "update", data: hint }));
+      const heartbeat = globalThis.setInterval(
+        () => subscriber.next({ type: "heartbeat", data: { version: 1 } }),
+        15_000,
+      );
+      const validateAccess = async () => {
+        if (checkingAccess || subscriber.closed) return;
+        checkingAccess = true;
+        try {
+          const allowed = await hasLiveWorkspaceAccess(
+            this.database.db,
+            workspaceId,
+            sessionId,
+            userId,
+          );
+          if (!allowed) subscriber.complete();
+        } catch {
+          subscriber.complete();
+        } finally {
+          checkingAccess = false;
+        }
+      };
+      const accessCheck = globalThis.setInterval(
+        () => void validateAccess(),
+        LIVE_ACCESS_RECHECK_MS,
+      );
+      subscriber.next({ type: "ready", data: { version: 1 } });
+      void validateAccess();
+      return () => {
+        updates.unsubscribe();
+        globalThis.clearInterval(heartbeat);
+        globalThis.clearInterval(accessCheck);
+      };
+    });
   }
 
   async onApplicationShutdown() {
