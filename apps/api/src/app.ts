@@ -14,6 +14,8 @@ import {
   configuredWebOrigin,
   createCsrfOriginMiddleware,
 } from "./common/csrf-origin.js";
+import { createRouteMetricsMiddleware } from "./health/route-metrics.middleware.js";
+import { RouteMetricsService } from "./health/route-metrics.service.js";
 
 export interface CreateAppOptions {
   logger?: StructuredLogger;
@@ -25,6 +27,7 @@ export async function createApp(options: CreateAppOptions = {}) {
   const logger = options.logger ?? new StructuredLogger();
   const app = await NestFactory.create(AppModule, { logger });
   app.use(requestIdMiddleware);
+  app.use(createRouteMetricsMiddleware(app.get(RouteMetricsService)));
   const throttle = app.get(RequestThrottleService).middleware();
   app.use(
     (
