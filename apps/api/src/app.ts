@@ -25,7 +25,17 @@ const HEALTH_CHECK_PATHS = new Set(["/health/live", "/health/ready"]);
 
 export async function createApp(options: CreateAppOptions = {}) {
   const logger = options.logger ?? new StructuredLogger();
-  const app = await NestFactory.create(AppModule, { logger });
+  const app = await NestFactory.create(AppModule, {
+    logger,
+    // SSE connections (WorkspaceUpdateController) disable the socket's idle
+    // timeout and enable keep-alive, so a plain http.Server#close() would
+    // hang on shutdown waiting for them to end on their own. Force-closing
+    // sockets on `app.close()` is the documented fix; new requests received
+    // during that short window get a fast 503 instead of being accepted and
+    // then abruptly cut off.
+    forceCloseConnections: true,
+    return503OnClosing: true,
+  });
   app.use(requestIdMiddleware);
   app.use(createRouteMetricsMiddleware(app.get(RouteMetricsService)));
   const throttle = app.get(RequestThrottleService).middleware();
