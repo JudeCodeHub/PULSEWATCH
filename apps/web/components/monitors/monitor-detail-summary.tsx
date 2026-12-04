@@ -26,6 +26,7 @@ interface MonitorDetail {
     lastResultAt: string | null;
     failureStreak: number;
     recoveryStreak: number;
+    activeIncidentId: string | null;
   } | null;
   latestObservation: {
     scheduledAt: string;
@@ -94,6 +95,12 @@ export function MonitorDetailSummary({
     : fresh
       ? (monitor.state?.health ?? "PENDING")
       : "UNKNOWN";
+  const hasActiveIncident = Boolean(monitor.state?.activeIncidentId);
+  const qualifiedHealth = hasActiveIncident
+    ? currentHealth === "UNKNOWN"
+      ? "ACTIVE INCIDENT · MONITORING UNKNOWN"
+      : `${currentHealth} · ACTIVE INCIDENT`
+    : currentHealth;
   const statusRanges = monitor.assertions.acceptedStatusRanges
     .map(({ from, to }) => (from === to ? String(from) : `${from}-${to}`))
     .join(", ");
@@ -116,11 +123,20 @@ export function MonitorDetailSummary({
             .join("; ")}
         </Feedback>
       )}
+      {hasActiveIncident && currentHealth === "UNKNOWN" && (
+        <Feedback tone="error">
+          <strong>
+            The incident is still active, but current monitoring is unknown.
+          </strong>{" "}
+          The last observed state remains historical context only. PulseWatch
+          cannot confirm recovery until fresh eligible observations resume.
+        </Feedback>
+      )}
       <section>
         <div className="monitor-detail-heading">
           <div>
             <p className="eyebrow">Current health</p>
-            <h2>{currentHealth}</h2>
+            <h2>{qualifiedHealth}</h2>
           </div>
           <Link
             className="ui-button ui-button--secondary"
