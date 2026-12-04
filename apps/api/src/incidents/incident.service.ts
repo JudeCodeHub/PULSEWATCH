@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import type { Prisma } from "@pulsewatch/database";
+import { publishWorkspaceUpdateHint, type Prisma } from "@pulsewatch/database";
 // Runtime import is required for Nest dependency injection.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { DatabaseService } from "../database/database.service.js";
@@ -174,6 +174,11 @@ export class IncidentService {
         where: { id: incidentId },
         data: { acknowledgedAt: now, acknowledgedById: actorId },
       });
+      await publishWorkspaceUpdateHint(transaction, {
+        workspaceId,
+        resource: "incidents",
+        resourceId: incidentId,
+      });
       return {
         id: incidentId,
         acknowledgedAt: now,
@@ -212,7 +217,7 @@ export class IncidentService {
         FOR UPDATE
       `;
       if (!rows[0]) throw incidentNotFound();
-      return this.appendPrivateEvent(
+      const event = await this.appendPrivateEvent(
         transaction,
         incidentId,
         actorId,
@@ -220,6 +225,12 @@ export class IncidentService {
         sanitized,
         now,
       );
+      await publishWorkspaceUpdateHint(transaction, {
+        workspaceId,
+        resource: "incidents",
+        resourceId: incidentId,
+      });
+      return event;
     });
   }
 

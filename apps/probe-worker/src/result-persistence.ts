@@ -1,4 +1,7 @@
-import type { DatabaseClient } from "@pulsewatch/database";
+import {
+  publishWorkspaceUpdateHint,
+  type DatabaseClient,
+} from "@pulsewatch/database";
 import type { QueuedProbeResult } from "./queued-probe.js";
 import { withCurrentRunLease } from "./run-lease.js";
 import { applyEndpointResult } from "./incident-opening.js";
@@ -103,6 +106,15 @@ export async function persistQueuedProbeResult(
         lastScheduledAt: run.scheduledAt,
         lastResultAt: result.observation.completedAt,
       },
+    });
+    await publishWorkspaceUpdateHint(transaction, {
+      workspaceId: run.workspaceId,
+      resource: "monitors",
+      resourceId: run.monitorId,
+    });
+    await publishWorkspaceUpdateHint(transaction, {
+      workspaceId: run.workspaceId,
+      resource: "incidents",
     });
     return true;
   });

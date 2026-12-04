@@ -9,6 +9,11 @@ import {
 
 export { AccountTokenPurpose, InvitationRole, Prisma, WorkspaceRole };
 export type DatabaseClient = PrismaClient;
+export {
+  publishWorkspaceUpdateHint,
+  WORKSPACE_UPDATE_CHANNEL,
+  type WorkspaceUpdateHint,
+} from "./workspace-update-hint.js";
 
 export function createDatabaseClient(connectionString: string): PrismaClient {
   const adapter = new PrismaPg({ connectionString });
